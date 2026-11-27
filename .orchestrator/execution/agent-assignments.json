@@ -1,0 +1,61 @@
+{
+  "project_id": "olcut-2026-001",
+  "version": "1.0.0",
+  "agent_assignments": [
+    {
+      "task_id": "F0.1",
+      "status": "completed",
+      "assigned_to": "Structure Agent",
+      "assigned_model": "opencode/laguna-xs-2.1",
+      "backup_models": ["google/gemini-2.5-pro", "openai/gpt-4.5"],
+      "completed_at": "2026-11-28T00:00:00Z",
+      "output_path": "packages/contracts/"
+    },
+    {
+      "task_id": "F0.2",
+      "status": "completed",
+      "assigned_to": "Testing Agent",
+      "assigned_model": "google/gemini-2.5-flash",
+      "backup_models": ["openai/gpt-4.1-mini", "nvidia/nemotron-mini"],
+      "completed_at": "2026-11-28T00:00:00Z",
+      "output_path": "packages/contracts/validate.js"
+    },
+    {
+      "task_id": "F0.3",
+      "status": "completed",
+      "assigned_to": "Architecture Agent",
+      "assigned_model": "openai/gpt-4.1",
+      "backup_models": ["google/gemini-2.5-pro", "anthropic/claude-3-7-sonnet-20250219"],
+      "completed_at": "2026-11-28T00:00:00Z",
+      "output_path": "docs/"
+    },
+    {
+      "task_id": "F1.3",
+      "status": "completed",
+      "assigned_to": "Coding Agent",
+      "assigned_model": "google/gemini-2.5-flash",
+      "backup_models": ["openai/gpt-4.1-mini", "anthropic/claude-3-5-haiku-20241022"],
+      "completed_at": "2026-11-28T00:00:00Z",
+      "output_path": "services/compute/"
+    }
+  ],
+  "active_tasks": [
+    {
+      "task_id": "F1.2",
+      "status": "running",
+      "assigned_to": "Build Agent",
+      "assigned_model": "opencode/laguna-xs-2.1",
+      "note": "UI bileşenleri geliştiriliyor"
+    },
+    {
+      "task_id": "F2.1",
+      "status": "pending",
+      "assigned_to": "Coding Agent",
+      "assigned_model": "google/gemini-2.5-flash",
+      "note": "Rules engine geliştirilecek"
+    }
+  ],
+  "completed_tasks": [
+    "F0.1", "F0.2", "F0.3", "F0.4", "F1.1", "F1.3", "F1.4", "F1.5", "F1.6"
+  ]
+}

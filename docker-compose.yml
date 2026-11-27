@@ -1,0 +1,31 @@
+version: '3.9'
+
+services:
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: olcut-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - COMPUTE_API_URL=http://compute:8000
+    depends_on:
+      - compute
+    restart: unless-stopped
+
+  compute:
+    build:
+      context: ./services/compute
+      dockerfile: Dockerfile
+    container_name: olcut-compute
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+
+networks:
+  default:
+    driver: bridge

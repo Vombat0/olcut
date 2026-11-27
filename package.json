@@ -1,0 +1,28 @@
+{
+  "name": "olcut-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ölçüt - Web tabanlı istatistiksel süreç kontrolü (SPC) ve kalite analizi platformu",
+  "scripts": {
+    "dev": "pnpm -w run dev:web",
+    "dev:web": "cd apps/web && next dev",
+    "dev:compute": "cd services/compute && uvicorn main:app --reload",
+    "build": "pnpm -w run build:web",
+    "build:web": "cd apps/web && next build",
+    "test": "pnpm -w run test:web",
+    "test:web": "cd apps/web && next test",
+    "lint": "pnpm -w run lint:web",
+    "lint:web": "cd apps/web && next lint",
+    "install:all": "pnpm install && cd services/compute && pip install -r requirements.txt"
+  },
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*",
+    "tools/*",
+    "docs/*"
+  ],
+  "keywords": ["quality", "statistics", "SPC", "manufacturing"],
+  "author": "",
+  "license": "ISC"
+}

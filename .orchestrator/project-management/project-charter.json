@@ -1,0 +1,43 @@
+{
+  "project_id": "olcut-2026-001",
+  "project_name": "Ölçüt - Kalite Analizi Platformu",
+  "project_version": "0.1.0",
+  "start_date": "2026-11-28",
+  "target_completion": "2027-06-30",
+  "project_lead": "Industrial Engineering AI Orchestrator",
+  "goal": "Kalite ve üretim mühendislerinin web tabanlı istatistiksel süreç kontrolü (SPC) ve kalite analizi yapabilmesi için platform",
+  "target_audience": "Kalite/üretim mühendisleri, üretim kontrol müdürleri, kalite teknikerleri",
+  "scope": {
+    "included": [
+      "Web tabanlı kullanıcı arayüzü (Next.js)",
+      "Python tabanlı istatistiksel motor (FastAPI)",
+      "Güven kartı (Kontrol Kartı) oluşturma",
+      "Tanı Raporu (istatistiksel analiz) oluşturma",
+      "Kalite panosu görselleştirmeleri",
+      "JSON Schema tabanlı sözleşme sistemi"
+    ],
+    "excluded": [
+      "Yapay zekâ (AI) özellikleri - V1 sürüm",
+      "Gage R&R analizi - V1.1 sürüm",
+      "Bulut dağıtımı - yerel Docker kullanımı",
+      "Kurumsal authentication - V1.1 sürüm"
+    ]
+  },
+  "success_criteria": [
+    "Web servisi 3000 portunda çalışıyor",
+    "Compute servisi 8000 portunda çalışıyor",
+    "/health endpointleri 'ok' dönüyor",
+    "Ön sayfa erişilebilir",
+    "JSON Schema doğrulama başarılı"
+  ],
+  "constraints": [
+    "İlk sürümde AI içermeyecek",
+    "pnpm yoksa npm kullanılacak",
+    "Minitab'in tescilli özellik isimleri kullanılmayacak"
+  ],
+  "assumptions": [
+    "Kullanıcılar Windows, macOS veya Linux kullanacak",
+    "Docker kurulumu varsayılacak",
+    "Node.js 22+ ve Python 3.12+ yeterli olacaktır"
+  ]
+}
