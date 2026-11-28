@@ -24,9 +24,9 @@
 | [`08-equal-variance.md`](08-equal-variance.md) | Eşit varyans: F-test, Bartlett, Levene (Brown-Forsythe) | ✅ |
 | [`09-correlation.md`](09-correlation.md) | Pearson r ve Spearman ρ (+ Fisher z güven aralığı) | ✅ |
 | [`10-regression.md`](10-regression.md) | Basit ve çoklu doğrusal regresyon (OLS) | ✅ |
-| [`11-chi-square.md`](11-chi-square.md) | Ki-kare: uyum (GOF) + bağımsızlık (çapraz tablo), Fisher 2×2 | ⏳ |
-| [`12-nonparametric.md`](12-nonparametric.md) | Mann-Whitney U, Wilcoxon signed-rank, Kruskal-Wallis + Dunn | ⏳ |
-| [`13-power-sample-size.md`](13-power-sample-size.md) | Güç analizi ve örneklem büyüklüğü (t, oran, ANOVA; tahmin modu) | ⏳ |
+| [`11-chi-square.md`](11-chi-square.md) | Ki-kare: uyum (GOF) + bağımsızlık (çapraz tablo), Fisher 2×2 | ✅ |
+| [`12-nonparametric.md`](12-nonparametric.md) | Mann-Whitney U, Wilcoxon signed-rank, Kruskal-Wallis + Dunn | ✅ |
+| [`13-power-sample-size.md`](13-power-sample-size.md) | Güç analizi ve örneklem büyüklüğü (t, oran, ANOVA; tahmin modu) | ✅ |
 
 ---
 

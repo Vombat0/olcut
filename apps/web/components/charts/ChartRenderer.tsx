@@ -1,0 +1,166 @@
+'use client';
+
+import { ControlChart, type ControlChartProps } from './ControlChart';
+import { Histogram, type HistogramProps } from './Histogram';
+import { ParetoChart, type ParetoChartProps } from './ParetoChart';
+import { ScatterPlot, type ScatterPlotProps } from './ScatterPlot';
+
+export interface ChartGraph {
+  id: string;
+  type: string;
+  title_tr?: string;
+  spec: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'number');
+}
+
+function hasOnlyNumbers(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Object.values(value).every(
+      (item) => item === undefined || typeof item === 'number',
+    )
+  );
+}
+
+function isControlChartSpec(value: unknown): value is ControlChartProps['spec'] {
+  if (!isRecord(value)) return false;
+  if (!isNumberArray(value.series)) return false;
+  if (typeof value.center !== 'number') return false;
+  if (typeof value.ucl !== 'number') return false;
+  if (typeof value.lcl !== 'number') return false;
+  if (value.x_labels !== undefined) {
+    if (!Array.isArray(value.x_labels) || !value.x_labels.every((item) => typeof item === 'string')) {
+      return false;
+    }
+  }
+  if (value.sigma !== undefined && typeof value.sigma !== 'number') return false;
+  if (value.spec_limits !== undefined && !hasOnlyNumbers(value.spec_limits)) return false;
+  if (value.zones !== undefined && !hasOnlyNumbers(value.zones)) return false;
+  if (value.violations !== undefined) {
+    if (
+      !Array.isArray(value.violations) ||
+      !value.violations.every(
+        (item) =>
+          isRecord(item) &&
+          typeof item.index === 'number' &&
+          typeof item.rule === 'number' &&
+          typeof item.label_tr === 'string',
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isHistogramSpec(value: unknown): value is HistogramProps['spec'] {
+  if (!isRecord(value)) return false;
+  if (
+    !Array.isArray(value.bins) ||
+    !value.bins.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.x0 === 'number' &&
+        typeof item.x1 === 'number' &&
+        typeof item.count === 'number',
+    )
+  ) {
+    return false;
+  }
+  if (value.spec_limits !== undefined && !hasOnlyNumbers(value.spec_limits)) return false;
+  if (value.normal_curve !== undefined) {
+    if (
+      !Array.isArray(value.normal_curve) ||
+      !value.normal_curve.every(
+        (item) =>
+          isRecord(item) && typeof item.x === 'number' && typeof item.y === 'number',
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isParetoSpec(value: unknown): value is ParetoChartProps['spec'] {
+  if (!isRecord(value) || !Array.isArray(value.categories)) return false;
+  return value.categories.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.name === 'string' &&
+      typeof item.count === 'number' &&
+      typeof item.cumulative_pct === 'number',
+  );
+}
+
+function isScatterSpec(value: unknown): value is ScatterPlotProps['spec'] {
+  if (!isRecord(value) || !Array.isArray(value.points)) return false;
+  if (
+    !value.points.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.x === 'number' &&
+        typeof item.y === 'number' &&
+        (item.label === undefined || typeof item.label === 'string'),
+    )
+  ) {
+    return false;
+  }
+  if (value.fit_line !== undefined) {
+    if (
+      !isRecord(value.fit_line) ||
+      typeof value.fit_line.slope !== 'number' ||
+      typeof value.fit_line.intercept !== 'number' ||
+      (value.fit_line.r2 !== undefined && typeof value.fit_line.r2 !== 'number')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function InvalidGraph({ message }: { message: string }) {
+  return (
+    <div className="rounded-lg border border-warning bg-amber-50 p-4 text-sm text-amber-900">
+      {message}
+    </div>
+  );
+}
+
+export function ChartRenderer({ graph }: { graph: ChartGraph }) {
+  switch (graph.type) {
+    case 'control_chart':
+      return isControlChartSpec(graph.spec) ? (
+        <ControlChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Kontrol kartı verisi geçersiz." />
+      );
+    case 'histogram':
+      return isHistogramSpec(graph.spec) ? (
+        <Histogram spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Histogram verisi geçersiz." />
+      );
+    case 'pareto':
+      return isParetoSpec(graph.spec) ? (
+        <ParetoChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Pareto grafiği verisi geçersiz." />
+      );
+    case 'scatter':
+      return isScatterSpec(graph.spec) ? (
+        <ScatterPlot spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Dağılım grafiği verisi geçersiz." />
+      );
+    default:
+      return <InvalidGraph message={`Desteklenmeyen grafik türü: ${graph.type}`} />;
+  }
+}

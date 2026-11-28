@@ -38,8 +38,15 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Python build artifacts (yalnızca Python dizinlerinde geçerli —
+# kök seviyedeki "lib/" kuralı apps/web/lib/ gibi uygulama dizinlerini yanlışlıkla yok sayıyordu)
+services/**/lib/
+services/**/lib64/
+services/**/build/
+services/**/dist/
+services/**/var/
+services/**/wheels/
+services/**/*.egg-info/
 parts/
 sdist/
 var/

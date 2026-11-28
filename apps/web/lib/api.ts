@@ -1,0 +1,361 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export const COMPUTE_API_URL = process.env.COMPUTE_API_URL || 'http://localhost:8000';
+const BASE = '/api/compute';
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly messageTr: string;
+  readonly status: number;
+
+  constructor({ code, messageTr, status }: { code: string; messageTr: string; status: number }) {
+    super(messageTr);
+    this.name = 'ApiError';
+    this.code = code;
+    this.messageTr = messageTr;
+    this.status = status;
+  }
+}
+
+function pathToComputePath(path: string[]): string {
+  return path.join('/');
+}
+
+async function handleResponse<T>(response: Response): Promise<T> {
+  const contentType = response.headers.get('content-type') || '';
+
+  if (!response.ok) {
+    let code = 'HTTP_ERROR';
+    let messageTr = 'Bir hata oluştu.';
+
+    if (contentType.includes('application/json')) {
+      try {
+        const body = await response.json();
+        code = (body as any)?.error?.code ?? code;
+        messageTr = (body as any)?.error?.message_tr ?? messageTr;
+      } catch {
+        // body okunamadı, varsayılan değerler kullanılır
+      }
+    } else {
+      try {
+        messageTr = await response.text();
+      } catch {
+        // yoksay
+      }
+    }
+
+    throw new ApiError({ code, messageTr, status: response.status });
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  if (contentType.includes('application/json')) {
+    return response.json();
+  }
+
+  const text = await response.text();
+  return text as unknown as T;
+}
+
+function computeUrl(pathSegments: string[]): string {
+  const p = pathToComputePath(pathSegments);
+  return `${COMPUTE_API_URL.replace(/\/$/, '')}/${p.replace(/^\//, '')}`;
+}
+
+export interface ColumnInfo {
+  name: string;
+  dtype: 'numeric' | 'categorical' | 'datetime' | 'boolean' | 'empty';
+  index: number;
+  missing_count: number;
+  unique_count: number;
+  confidence: number;
+  stats: any;
+}
+
+export interface Preview {
+  rows: string[][];
+  truncated: boolean;
+}
+
+export interface DatasetUpload {
+  dataset_id: string;
+  source_name: string;
+  row_count: number;
+  column_count: number;
+  columns: ColumnInfo[];
+  preview: Preview;
+  warnings: string[];
+}
+
+export interface AnalysisCatalogItem {
+  id: string;
+  name_tr: string;
+  description_tr: string;
+  requires: string[];
+  optional: string[];
+}
+
+export interface AnalysisCatalogCategory {
+  id: string;
+  name_tr: string;
+  analyses: AnalysisCatalogItem[];
+}
+
+export interface AnalysisCatalog {
+  categories: AnalysisCatalogCategory[];
+}
+
+export interface AnalysisRequest {
+  dataset_id: string;
+  analysis_id: string;
+  params: {
+    value_column?: string;
+    subgroup_size?: number;
+    usl?: number;
+    lsl?: number;
+    target?: number;
+    rules?: string;
+    stage_column?: string;
+    alpha?: number;
+    [key: string]: any;
+  };
+}
+
+export interface Violation {
+  index: number;
+  rule: number;
+  label_tr: string;
+}
+
+export interface SpecLimits {
+  usl?: number;
+  lsl?: number;
+  target?: number;
+}
+
+export interface ControlChartSpec {
+  series: number[];
+  x_labels: string[];
+  center: number;
+  ucl: number;
+  lcl: number;
+  sigma: number;
+  spec_limits?: SpecLimits;
+  violations?: Violation[];
+  zones?: { [key: string]: number };
+}
+
+export interface HistogramBin {
+  x0: number;
+  x1: number;
+  count: number;
+}
+
+export interface HistogramSpec {
+  bins: HistogramBin[];
+  spec_limits?: SpecLimits;
+  normal_curve?: { x: number; y: number }[];
+}
+
+export interface ParetoCategory {
+  name: string;
+  count: number;
+  cumulative_pct: number;
+}
+
+export interface ParetoSpec {
+  categories: ParetoCategory[];
+}
+
+export interface FitLine {
+  slope: number;
+  intercept: number;
+  r2: number;
+}
+
+export interface ScatterPoint {
+  x: number;
+  y: number;
+  label?: string;
+}
+
+export interface ScatterSpec {
+  points: ScatterPoint[];
+  fit_line?: FitLine;
+}
+
+export interface GraphSpec {
+  series?: number[];
+  x_labels?: string[];
+  center?: number;
+  ucl?: number;
+  lcl?: number;
+  sigma?: number;
+  spec_limits?: SpecLimits;
+  violations?: Violation[];
+  zones?: { [key: string]: number };
+  bins?: HistogramBin[];
+  normal_curve?: { x: number; y: number }[];
+  categories?: ParetoCategory[];
+  points?: ScatterPoint[];
+  fit_line?: FitLine;
+}
+
+export interface Graph {
+  id: string;
+  type: 'control_chart' | 'histogram' | 'pareto' | 'scatter';
+  title_tr: string;
+  spec: GraphSpec;
+}
+
+export interface CheckEvidence {
+  test?: string;
+  stat?: number;
+  p?: number;
+  [key: string]: any;
+}
+
+export interface Check {
+  check: string;
+  status: 'pass' | 'warn' | 'fail' | 'na';
+  evidence: CheckEvidence;
+  message_tr: string;
+  remedy_tr: string;
+  weight: number;
+}
+
+export interface Counts {
+  pass: number;
+  warn: number;
+  fail: number;
+  na: number;
+}
+
+export interface ReportCard {
+  status: 'ok' | 'caution' | 'risk' | 'na';
+  score: number;
+  summary_tr: string;
+  counts: Counts;
+}
+
+export interface Decision {
+  decision: string;
+  decision_tr: string;
+  icon: string;
+  color: string;
+  recommended_actions: string[];
+}
+
+export interface AnalysisResult {
+  run_id: string;
+  analysis_id: string;
+  status: string;
+  executed_at: string;
+  graphs: Graph[];
+  checks: Check[];
+  report_card: ReportCard;
+  decision: Decision | null;
+}
+
+export interface HealthResponse {
+  status: string;
+  service: string;
+  version: string;
+  analyses: number;
+}
+
+async function request<T>(
+  input: RequestInfo | URL,
+  init: RequestInit
+): Promise<T> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 60_000);
+
+  try {
+    const response = await fetch(input, {
+      ...init,
+      signal: controller.signal,
+      duplex: 'half',
+    } as any);
+    clearTimeout(timeoutId);
+    return handleResponse<T>(response);
+  } catch (error) {
+    clearTimeout(timeoutId);
+
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError({
+        code: 'COMPUTE_UNAVAILABLE',
+        messageTr: 'Hesaplama servisine ulaşılamadı. Servisin çalıştığını kontrol edin.',
+        status: 504,
+      });
+    }
+
+    if ((error as any)?.code === 'ECONNREFUSED' || (error as any)?.message?.includes('fetch')) {
+      throw new ApiError({
+        code: 'COMPUTE_UNAVAILABLE',
+        messageTr: 'Hesaplama servisine ulaşılamadı. Servisin çalıştığını kontrol edin.',
+        status: 503,
+      });
+    }
+
+    throw new ApiError({
+      code: 'UNKNOWN_ERROR',
+      messageTr: 'Beklenmeyen bir ağ hatası oluştu.',
+      status: 0,
+    });
+  }
+}
+
+export async function uploadDataset(file: File): Promise<DatasetUpload> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  return request<DatasetUpload>(`${BASE}/datasets`, {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export async function getCatalog(): Promise<AnalysisCatalog> {
+  return request<AnalysisCatalog>(`${BASE}/analyses/catalog`, {
+    method: 'GET',
+  });
+}
+
+export async function runAnalysis(req: AnalysisRequest): Promise<AnalysisResult> {
+  return request<AnalysisResult>(`${BASE}/analyses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+}
+
+export async function getDataset(id: string): Promise<DatasetUpload> {
+  return request<DatasetUpload>(`${BASE}/datasets/${encodeURIComponent(id)}`, {
+    method: 'GET',
+  });
+}
+
+export async function getAnalysis(runId: string): Promise<AnalysisResult> {
+  return request<AnalysisResult>(`${BASE}/analyses/${encodeURIComponent(runId)}`, {
+    method: 'GET',
+  });
+}
+
+export async function deleteDataset(id: string): Promise<void> {
+  return request<void>(`${BASE}/datasets/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getHealth(): Promise<HealthResponse> {
+  return request<HealthResponse>(`${COMPUTE_API_URL.replace(/\/$/, '')}/health`, {
+    method: 'GET',
+  });
+}

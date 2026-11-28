@@ -1,0 +1,252 @@
+'use client';
+
+import { use, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+
+import {
+  AnalysisResult,
+  Check,
+  Graph,
+  ReportCard,
+} from '@/lib/api';
+import { getAnalysis } from '@/lib/api';
+import { TrustCard } from '@/components/TrustCard';
+import { CheckList } from '@/components/CheckList';
+import { ChartRenderer } from '@/components/charts/ChartRenderer';
+import { formatNumber, formatPercent } from '@/lib/format';
+
+interface AnalysisPageProps {
+  params: Promise<{ runId: string }>;
+}
+
+export default function AnalysisPage({
+  params,
+}: AnalysisPageProps) {
+  const router = useRouter();
+  const { runId } = use(params);
+
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const data = await getAnalysis(runId);
+        if (cancelled) return;
+        setResult(data);
+      } catch (err) {
+        if (cancelled) return;
+        setError(
+          err instanceof Error && (err as any).messageTr
+            ? (err as any).messageTr
+            : 'Sonuç yüklenemedi. Lütfen tekrar deneyin.'
+        );
+      } finally {
+        if (cancelled) return;
+        setIsLoading(false);
+      }
+    }
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [runId]);
+
+  if (error) {
+    return (
+      <div className="container mx-auto px-4 py-8">
+        <div className="error-box" role="alert" aria-live="assertive">
+          {error}
+        </div>
+        <button
+          onClick={() => router.push('/')}
+          className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:underline"
+        >
+          ← Ana sayfa
+        </button>
+      </div>
+    );
+  }
+
+  if (isLoading || !result) {
+    return (
+      <div className="container mx-auto px-4 py-8">
+        <div className="flex flex-col items-center gap-2 animate-pulse">
+          <div className="w-8 h-8 rounded-full bg-slate-200" />
+          <div className="w-64 h-4 rounded bg-slate-200" />
+        </div>
+        <p className="mt-4 text-sm text-slate-500">Sonuç yükleniyor…</p>
+      </div>
+    );
+  }
+
+  const scalarMetrics = extractScalarMetrics(result);
+  const controlChart = result.graphs.find((g: Graph) => g.type === 'control_chart');
+  const otherGraphs = result.graphs.filter((g: Graph) => g.type !== 'control_chart');
+
+  return (
+    <div className="container mx-auto px-4 py-8 max-w-7xl">
+      {/* Breadcrumb */}
+      <nav className="flex items-center gap-2 text-sm text-slate-500 mb-6" aria-label="breadcrumb">
+        <span>Veri</span>
+        <span className="text-slate-300">/</span>
+        <span>Analiz</span>
+        <span className="text-slate-300">/</span>
+        <span>Sonuç</span>
+        <span className="ml-2 text-slate-400">{shortRunId(result.run_id)}</span>
+      </nav>
+
+      {/* Trust Card — en üstte */}
+      <section className="mb-8">
+        <TrustCard reportCard={result.report_card} decision={result.decision} />
+      </section>
+
+      {/* İki sütun: grafikler sol, check list sağ */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="lg:col-span-8 space-y-6">
+          {controlChart && (
+            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-base font-semibold text-slate-900 mb-3">
+                {controlChart.title_tr}
+              </h3>
+              <ChartRenderer graph={controlChart} />
+            </section>
+          )}
+          {otherGraphs.map((graph: Graph) => (
+            <section
+              key={graph.id}
+              className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
+              <h3 className="text-base font-semibold text-slate-900 mb-3">
+                {graph.title_tr}
+              </h3>
+              <ChartRenderer graph={graph} />
+            </section>
+          ))}
+          {result.graphs.length === 0 && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-12 text-center">
+              <p className="text-slate-500">Grafik bulunamadı.</p>
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-4">
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sticky top-6">
+            <h3 className="text-base font-semibold text-slate-900 mb-4">Kontrol Noktaları</h3>
+            <CheckList checks={result.checks} />
+          </section>
+
+          {/* Skaler sonuç kartları */}
+          {scalarMetrics.length > 0 && (
+            <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h3 className="text-base font-semibold text-slate-900 mb-4">
+                Özet Göstergeler
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {scalarMetrics.map((m) => (
+                  <div
+                    key={m.label}
+                    className="rounded-lg border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <div className="text-xs text-slate-500 uppercase tracking-wide mb-1">
+                      {m.label}
+                    </div>
+                    <div className="text-lg font-bold text-slate-900 tabular-nums">
+                      {m.value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+
+      {/* Yeni analiz butonu */}
+      <div className="mt-8">
+        <button
+          onClick={() => router.push('/')}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded hover:bg-blue-100 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          ← Yeni analiz
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function extractScalarMetrics(result: AnalysisResult): Array<{
+  label: string;
+  value: string;
+}> {
+  const metrics: Array<{ label: string; value: string }> = [];
+
+  // Grafik spec'lerinden sayısal değerleri çıkar
+  for (const graph of result.graphs) {
+    const spec = graph.spec as Record<string, unknown>;
+    if (typeof spec.center === 'number') {
+      metrics.push({
+        label: `${graph.title_tr} — Merkez`,
+        value: formatNumber(spec.center),
+      });
+    }
+    if (typeof spec.ucl === 'number') {
+      metrics.push({
+        label: `${graph.title_tr} — UCL`,
+        value: formatNumber(spec.ucl),
+      });
+    }
+    if (typeof spec.lcl === 'number') {
+      metrics.push({
+        label: `${graph.title_tr} — LCL`,
+        value: formatNumber(spec.lcl),
+      });
+    }
+    if (typeof spec.sigma === 'number') {
+      metrics.push({
+        label: `${graph.title_tr} — σ`,
+        value: formatNumber(spec.sigma),
+      });
+    }
+    if (spec.spec_limits && typeof spec.spec_limits === 'object') {
+      const sl = spec.spec_limits as { usl?: number; lsl?: number; target?: number };
+      if (typeof sl.usl === 'number') {
+        metrics.push({ label: 'USL', value: formatNumber(sl.usl) });
+      }
+      if (typeof sl.lsl === 'number') {
+        metrics.push({ label: 'LSL', value: formatNumber(sl.lsl) });
+      }
+      if (typeof sl.target === 'number') {
+        metrics.push({ label: 'Hedef', value: formatNumber(sl.target) });
+      }
+    }
+  }
+
+  // Check'lerden p değerleri vb.
+  for (const check of result.checks) {
+    const ev = check.evidence as Record<string, unknown>;
+    if (typeof ev.p === 'number') {
+      metrics.push({
+        label: `${check.check} — p`,
+        value: formatPercent(ev.p),
+      });
+    }
+    if (typeof ev.stat === 'number') {
+      metrics.push({
+        label: `${check.check} — istatistik`,
+        value: formatNumber(ev.stat),
+      });
+    }
+  }
+
+  return metrics;
+}
+
+function shortRunId(runId: string): string {
+  return runId.length > 8 ? `…${runId.slice(-8)}` : runId;
+}

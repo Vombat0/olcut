@@ -1,19 +1,42 @@
-import { QualityCard } from '../components/QualityCard';
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { DataSourcePanel } from '@/components/DataSourcePanel';
+import { uploadDataset } from '@/lib/api';
 
 export default function HomePage() {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleFileSelected(file: File) {
+    setError(null);
+    try {
+      const dataset = await uploadDataset(file);
+      router.push(`/datasets/${dataset.dataset_id}`);
+    } catch (err) {
+      if (err instanceof Error && (err as any).messageTr) {
+        setError((err as any).messageTr);
+      } else {
+        setError('Dosya yüklenemedi. Lütfen tekrar deneyin.');
+      }
+    }
+  }
+
   return (
-    <div className="container mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold text-gray-900 mb-4">
-        Ölçüt
-      </h1>
-      <p className="text-lg text-gray-600 mb-8">
-        Web tabanlı istatistiksel süreç kontrolü (SPC) ve kalite analizi platformu
+    <div className="container mx-auto px-4 py-8 max-w-2xl">
+      <h1 className="text-3xl font-bold text-slate-900 mb-2">Ölçüt</h1>
+      <p className="text-lg text-slate-600 mb-8">
+        Ölçüm verinizi yükleyin, süreç kararlılığını ve yeterliliğini saniyeler içinde görün.
       </p>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <QualityCard title="Güven Kartı" description="İşlem kontrol kartı oluşturun" />
-        <QualityCard title="Tanı Raporu" description="Standart istatistiksel analizler" />
-        <QualityCard title="Kalite Panosu" description="Gerçek zamanlı kalite göstergeleri" />
-      </div>
+
+      <DataSourcePanel onFileSelected={handleFileSelected} />
+
+      {error && (
+        <div className="mt-6 error-box" role="alert" aria-live="assertive">
+          {error}
+        </div>
+      )}
     </div>
   );
 }
