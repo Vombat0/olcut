@@ -17,7 +17,7 @@ alınmıştır (Nelson 1984, WE Handbook 1956, Montgomery Ch. 5).
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Union
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
