@@ -30,6 +30,7 @@ from .control_charts import (
 )
 from .capability import capability_analysis, CPK_TARGETS
 from .run_rules import RULE_NAMES_TR
+from ..pipeline import attach_checks, narrative_engine
 
 # Karar kutusu metinleri — quality-dashboard.md §3.6.1.
 DECISION_TEXTS = {
@@ -434,18 +435,30 @@ def quality_dashboard(
         {"id": "trend", "type": "trend", "spec": trend},
     ]
 
+    # Narrative — spc_stability şablonu NarrativeEngine ile render edilir
+    # (rules/templates/spc_stability.json); ayrıntı cümlesi ikinci paragraf.
+    narrative_paragraphs: List[str] = []
+    try:
+        rendered = narrative_engine().render(
+            "spc_stability",
+            {"karar": decision_key, "durum_tr": txt["decision_tr"]},
+        )
+        narrative_paragraphs.extend(rendered.get("paragraphs_tr") or [])
+    except (KeyError, ValueError, OSError):
+        narrative_paragraphs = []
+    narrative_paragraphs.append(
+        f"Kalite Panosu — Karar: {txt['icon']} {txt['decision_tr']}. "
+        + (
+            f"{critical_count} kritik, {warning_count} uyarı ihlal; "
+            "yeterlilik hesaplanmadı."
+            if not process_stable
+            else f"Cpk = {cpk_value:.2f}" if cpk_value is not None
+            else "Yeterlilik hesaplanamadı (spec yok)."
+        )
+    )
     narrative = {
         "template_id": "spc_stability",
-        "paragraphs_tr": [
-            f"Kalite Panosu — Karar: {txt['icon']} {txt['decision_tr']}. "
-            + (
-                f"{critical_count} kritik, {warning_count} uyarı ihlal; "
-                "yeterlilik hesaplanmadı."
-                if not process_stable
-                else f"Cpk = {cpk_value:.2f}" if cpk_value is not None
-                else "Yeterlilik hesaplanamadı (spec yok)."
-            )
-        ],
+        "paragraphs_tr": narrative_paragraphs,
         "params": {
             "karar": decision_key,
             "durum_tr": txt["decision_tr"],
@@ -453,7 +466,7 @@ def quality_dashboard(
         },
     }
 
-    return {
+    result = {
         "scalars": scalars,
         "tables": tables,
         "graphs": graphs,
@@ -462,3 +475,47 @@ def quality_dashboard(
         "decision": decision,
         "narrative": narrative,
     }
+
+    # ---- Bileşen 7: Varsayım kontrolleri + Güven Kartı ----------- #
+    # CHECKS_BY_ANALYSIS["quality_dashboard"] = tüm kontroller. Süreç
+    # kararlılığı, kart ÜZERİNDEKİ noktalar ve kartın kendi limitleriyle
+    # değerlendirilir (X̄ kartlarında limitler alt grup ortalamalarına
+    # göredir — ham değerlere uygulanmaz).
+    chart_overall = chart["chart"]["overall"]
+    plotted = np.asarray(
+        [row["value"] for row in chart["tables"][0]["rows"]], dtype=np.float64
+    )
+    result = attach_checks(
+        result,
+        "quality_dashboard",
+        values,
+        context={
+            "cl": chart_overall.get("cl"),
+            "ucl": chart_overall.get("ucl"),
+            "lcl": chart_overall.get("lcl"),
+            "sigma_within": chart_overall.get("sigma_within"),
+            "n_subgroups": chart_overall.get("n_subgroups"),
+            "subgroup_sizes": chart_overall.get("subgroup_sizes") or None,
+            "subgroup_size": subgroup_size,
+        },
+        stability_values=plotted,
+    )
+
+    # Karar kutusu artık Güven Kartıyla beslenir (quality-dashboard.md §3.6.1):
+    # rules katmanındaki kontrollerden gelen durum ve skor kararın yanında
+    # gösterilir; karar mantığının kendisi (Nelson + Cpk) değişmez.
+    card = result["report_card"]
+    decision["report_card"] = {
+        "status": card["status"],
+        "score": card["score"],
+        "summary_tr": card["summary_tr"],
+    }
+    tables[0]["rows"].append({
+        "key": "guven_karti",
+        "value": (
+            f"{card['status']} (skor: {card['score']:.0f})"
+            if card["score"] is not None
+            else f"{card['status']} (skor: N/A)"
+        ),
+    })
+    return result

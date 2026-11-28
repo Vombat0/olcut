@@ -98,9 +98,9 @@ def check_equal_variance(
                 status = CHECK_STATUS_WARN
                 weight = 2
                 msg = (
-                    f"{primary_name} testi varyans omojenliğini destekliyor "
-                    f"(p = {_fmt_p(primary_p)}), ancak {secondary_name} testi reddetti "
-                    f"(p = {_fmt_p(secondary_p)}). Veri normal olmayabilir."
+                    f"{primary_name} testi varyans homojenliğini destekliyor "
+                    f"({_fmt_p(primary_p)}), ancak {secondary_name} testi reddetti "
+                    f"({_fmt_p(secondary_p)}). Veri normal olmayabilir."
                 )
                 remedy = (
                     "Veri normaliyetini kontrol edin; normality fail ise Levene sonucuna güvenin."
@@ -109,11 +109,11 @@ def check_equal_variance(
                 status = CHECK_STATUS_PASS
                 weight = 1
                 msg = (
-                    f"Varyanslar omojen (eşit) ({primary_name} p = {_fmt_p(primary_p)})."
+                    f"Varyanslar homojen (eşit) ({primary_name} {_fmt_p(primary_p)})."
                 )
-                remedy = "Varyans omijenliği varsayımı sağlanıyor; parametrik geçiş/teste devam edilebilir."
+                remedy = "Varyans homojenliği varsayımı sağlanıyor; parametrik geçiş/teste devam edilebilir."
         else:
-            # Varyans omijen değil
+            # Varyans homojen değil
             if secondary_agrees is False:
                 status = CHECK_STATUS_WARN
                 weight = 2
@@ -121,10 +121,10 @@ def check_equal_variance(
                 status = CHECK_STATUS_FAIL
                 weight = 3
             msg = (
-                f"Varyanslar omijen DEĞİL ({primary_name} p = {_fmt_p(primary_p)} < {alpha})."
+                f"Varyanslar homojen DEĞİL ({primary_name} {_fmt_p(primary_p)} < {alpha})."
             )
             remedy = (
-                "Varyans omijenliği ihlali var. Welch t-testi gibi varyans eşitliği "
+                "Varyans homojenliği ihlali var. Welch t-testi gibi varyans eşitliği "
                 "gerektirmeyen yöntemleri kullanın veya veri dönüşümü deneyin."
             )
 
@@ -153,7 +153,7 @@ def check_equal_variance(
             check="equal_variance",
             status=CHECK_STATUS_NA,
             evidence={"error": type(exc).__name__, "message": str(exc)},
-            message_tr="Varyans omijenliği kontrolü çalıştırılamadı.",
+            message_tr="Varyans homojenliği kontrolü çalıştırılamadı.",
             remedy_tr="Girdi verisini kontrol edin.",
             weight=0,
         )

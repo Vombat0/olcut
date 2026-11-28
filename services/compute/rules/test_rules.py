@@ -469,3 +469,166 @@ def test_report_card_empty_list_is_na():
     assert card.score is None
     assert card.status == "na"
     assert "yapılamadı" in card.summary_tr
+
+
+# --------------------------------------------------------------------------- #
+# Validation tests for bug fixes
+# --------------------------------------------------------------------------- #
+
+
+def test_no_double_p_label():
+    """capability_normality çıktısında 'p = p =' geçmemeli."""
+    c = check_capability_normality(normal_data)
+    msg = c.message_tr
+    assert "p = p =" not in msg, f"Çift etiket bulundu: {msg}"
+    # Doğru format: "AD p = 0,200" veya "AD p < 0,001"
+    assert "AD " in msg
+    assert ("p = " in msg or "p < 0,001" in msg)
+
+
+def test_no_double_p_label_equal_variance():
+    """equal_variance çıktısında 'p = p =' geçmemeli."""
+    c = check_equal_variance(two_groups_a, two_groups_b)
+    msg = c.message_tr
+    assert "p = p =" not in msg, f"Çift etiket bulundu: {msg}"
+    # Levene veya Bartlett adı geçmeli
+    assert "Levene" in msg or "Bartlett" in msg
+    assert ("p = " in msg or "p < 0,001" in msg)
+
+
+def test_no_double_p_label_linearity():
+    """linearity çıktısında 'p = p =' geçmemeli."""
+    c = check_linearity(X_reg, y_reg)
+    msg = c.message_tr
+    assert "p = p =" not in msg, f"Çift etiket bulundu: {msg}"
+    assert ("p = " in msg or "p < 0,001" in msg)
+
+
+def test_report_card_counts_top_level():
+    """report_card['counts'] üst düzeyde var ve doğru."""
+    checks = [
+        Check(check="a", status="pass", weight=2),
+        Check(check="b", status="warn", weight=1),
+        Check(check="c", status="fail", weight=1),
+        Check(check="d", status="na", weight=1),
+    ]
+    card = build_report_card(checks)
+    # Üst düzeyde counts alanı
+    assert hasattr(card, "counts"), "ReportCard.counts alanı yok"
+    assert card.counts == {"pass": 1, "warn": 1, "fail": 1, "na": 1}
+    # details içinde de kalsın (geriye dönük uyumluluk)
+    assert card.details["counts"] == {"pass": 1, "warn": 1, "fail": 1, "na": 1}
+    # applicable_checks ve skipped_checks de üst düzeyde
+    assert hasattr(card, "applicable_checks")
+    assert hasattr(card, "skipped_checks")
+    assert card.applicable_checks == 3
+    assert card.skipped_checks == 1
+    assert card.details["applicable_checks"] == 3
+    assert card.details["skipped_checks"] == 1
+
+
+def test_report_card_counts_sum():
+    """pass+warn+fail+na == len(checks)."""
+    checks = [
+        Check(check="a", status="pass", weight=2),
+        Check(check="b", status="warn", weight=1),
+        Check(check="c", status="fail", weight=1),
+        Check(check="d", status="na", weight=1),
+        Check(check="e", status="pass", weight=1),
+    ]
+    card = build_report_card(checks)
+    total = sum(card.counts.values())
+    assert total == len(checks), f"Toplam {total} != {len(checks)}"
+    # Her status için doğru sayım
+    assert card.counts["pass"] == 2
+    assert card.counts["warn"] == 1
+    assert card.counts["fail"] == 1
+    assert card.counts["na"] == 1
+
+
+def test_summary_no_duplicate_sentences():
+    """Güven Kartı özetinde aynı cümle iki kez tekrar etmemeli.
+
+    Repro: aynı message_tr hem fail hem warn listesinde kaydedilirse,
+    build_summary çift eklemeyi engellemelidir.
+    """
+    import numpy as np
+    from rules.check import Check
+    from rules.report_card import build_summary
+
+    # Aykırı gözlem uyarısı ve kararsızlık mesajı farklı Check'lar
+    fail_check = Check(
+        check="nelson",
+        status="fail",
+        weight=3,
+        message_tr="Süreç KARARSIZ — 4 kritik Nelson ihlali (K1, K1, K2, K2).",
+    )
+    warn_check = Check(
+        check="outlier",
+        status="warn",
+        weight=1,
+        message_tr="1 aykırı gözlem tespit edildi (satır 31); bu 2.5% oranındadir.",
+    )
+
+    # build_summary ile özet üret (STATUS_RISK durumu)
+    score = build_summary([fail_check, warn_check], score=None, status="risk")
+
+    # Cümleleri noktayla ayırarak tekrar kontrol et
+    sentences = [s.strip() for s in score.split('.') if s.strip()]
+    unique_sentences = set(sentences)
+    assert len(sentences) == len(unique_sentences), \
+        f"Özetde cümle tekrarı bulundu! Cümler: {sentences}"
+
+    # "1 aykırı gözlem" ifadesinin tekrarlı olmadığından emin ol
+    count_real = score.count("1 aykırı gözlem")
+    assert count_real <= 1, f"'1 aykırı gözlem' ifadesi {count_real} kez tekrar etti"
+def test_no_turkish_typos():
+    """Tüm message_tr ve remedy_tr metinlerinde yaygın yazım hataları geçmemeli."""
+    # Tüm assumption kontrollerini çalıştır
+    all_checks = [
+        check_normality(normal_data),
+        check_normality(skewed_data),
+        check_outliers(normal_data),
+        check_outliers(data_with_outliers),
+        check_sample_size(normal_data, minimum_n=30),
+        check_sample_size(normal_data[:10], minimum_n=30),
+        check_equal_variance(two_groups_a, two_groups_b),
+        check_independence_note(normal_data),
+        check_constant_column(constant_data),
+        check_constant_column(normal_data),
+        check_missing_data(normal_data),
+        check_missing_data(data_missing),
+        check_multicollinearity(rng_normal.normal(0, 1, (40, 3))),
+        check_multicollinearity(X_multi),
+        check_influential_points(X_reg, y_reg),
+        check_linearity(X_reg, y_reg),
+        check_expected_frequency(obs_table),
+        check_expected_frequency(np.array([[1, 100], [1, 100]], dtype=float)),
+        check_process_stability(rng_normal.normal(10, 0.5, 30)),
+        check_capability_normality(normal_data),
+        check_capability_normality(skewed_data[:20], allow_clt=False),
+        check_subgroup_size(n_subgroups=30, purpose="limits"),
+        check_subgroup_size(n_subgroups=5, purpose="limits"),
+        check_duplicate_rows([[1, 2], [3, 4], [5, 6]]),
+        check_duplicate_rows([[1, 2]] * 8 + [[3, 4], [5, 6]]),
+    ]
+
+    # Yaygın Türkçe yazım hataları (regex pattern) - word boundaries to avoid false positives
+    typo_patterns = [
+        r"\bomojen\b",      # doğru: homojen (kelime sınırlarıyla)
+        r"\bomijen\b",      # doğru: homojen
+        r"\bgüvenilr\b",    # doğru: güvenilir
+        r"\bö[rn]eklem boyut\b",  # doğru: örneklem boyutu
+    ]
+
+    for c in all_checks:
+        for text_field in ("message_tr", "remedy_tr"):
+            text = getattr(c, text_field, "")
+            if not text:
+                continue
+            for pattern in typo_patterns:
+                import re
+                matches = list(re.finditer(pattern, text, re.IGNORECASE))
+                assert not matches, (
+                    f"Yazım hatası bulundu: '{pattern}' in {text_field} of {c.check}: '{text}'"
+                )

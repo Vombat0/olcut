@@ -39,6 +39,9 @@ class ReportCard:
     score: float | None  # 0-100, None olduğunda uygulanabilir kontrol yok
     summary_tr: str
     details: dict = field(default_factory=dict)
+    counts: dict = field(default_factory=dict)  # {"pass": int, "warn": int, "fail": int, "na": int}
+    applicable_checks: int = 0
+    skipped_checks: int = 0
 
 
 def compute_score(checks: list[Check]) -> tuple[float | None, dict]:
@@ -139,6 +142,17 @@ def _non_empty(parts: list[str]) -> list[str]:
     return [p for p in parts if p and p.strip()]
 
 
+def _dedupe(messages: list[str]) -> list[str]:
+    """Metin bazlı tekilleştir: aynı stripped metni ikinci kez eklemez."""
+    seen, out = set(), []
+    for m in messages:
+        key = m.strip()
+        if key and key not in seen:
+            seen.add(key)
+            out.append(m)
+    return out
+
+
 def build_summary(checks: list[Check], score: float | None, status: str) -> str:
     """Tek paragrafik, sade Türkçe özet. En önemli 2-3 bulgu."""
 
@@ -178,11 +192,16 @@ def build_summary(checks: list[Check], score: float | None, status: str) -> str:
             top.append(c.message_tr)
         for c in warns_sorted[: max(0, 2 - len(top))]:
             top.append(c.message_tr)
+        top = _dedupe(top)
         if top:
             parts.append(" ".join(top))
         parts.append("Kritik bulgular giderilmeden sonuca güvenmeyin.")
+        # Uyarının zaten top içinde olduğundan (max 2 mesajlı toplamda),
+        # tekrar eklemeyi engelle.
         if warns_sorted:
-            parts.append(warns_sorted[0].message_tr.lower())
+            warn0_tr = warns_sorted[0].message_tr
+            if not any(w == warn0_tr for w in top):
+                parts.append(warn0_tr.lower())
         parts.append(na_note)
         return " ".join(_non_empty(parts))
 
@@ -220,6 +239,15 @@ def build_report_card(checks: list[Check]) -> ReportCard:
     status = determine_status(score, checks)
     summary_tr = build_summary(checks, score, status)
 
+    counts = {
+        "pass": sum(1 for c in checks if c.status == CHECK_STATUS_PASS),
+        "warn": sum(1 for c in checks if c.status == CHECK_STATUS_WARN),
+        "fail": sum(1 for c in checks if c.status == CHECK_STATUS_FAIL),
+        "na": sum(1 for c in checks if c.status == CHECK_STATUS_NA),
+    }
+    applicable_checks = detail["applicable_checks"]
+    skipped_checks = detail["skipped_checks"]
+
     return ReportCard(
         status=status,
         score=score,
@@ -234,14 +262,12 @@ def build_report_card(checks: list[Check]) -> ReportCard:
                 "na": "uygulanabilir kontrol yok",
             },
             "single_fail_means_risk": True,
-            "counts": {
-                "pass": sum(1 for c in checks if c.status == CHECK_STATUS_PASS),
-                "warn": sum(1 for c in checks if c.status == CHECK_STATUS_WARN),
-                "fail": sum(1 for c in checks if c.status == CHECK_STATUS_FAIL),
-                "na": sum(1 for c in checks if c.status == CHECK_STATUS_NA),
-            },
-            "applicable_checks": detail["applicable_checks"],
-            "skipped_checks": detail["skipped_checks"],
+            "counts": counts,
+            "applicable_checks": applicable_checks,
+            "skipped_checks": skipped_checks,
             "per_check": detail["per_check"],
         },
+        counts=counts,
+        applicable_checks=applicable_checks,
+        skipped_checks=skipped_checks,
     )

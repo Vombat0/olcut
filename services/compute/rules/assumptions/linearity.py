@@ -98,7 +98,7 @@ def check_linearity(X, y, trend_alpha: float = TREND_PVALUE_ALPHA) -> Check:
             weight = 1
             msg = (
                 f"Doğrusallık varsayımı sağlanıyor (residual-fitted korelasyon = {trend_r:.3f}, "
-                f"p = {_fmt_p(trend_p)}); sistematik eğilim yok."
+                f"{_fmt_p(trend_p)}); sistematik eğilim yok."
             )
             remedy = "Doğrusallık varsayımı sağlanıyor; regresyona devam edilebilir."
         else:
@@ -111,7 +111,7 @@ def check_linearity(X, y, trend_alpha: float = TREND_PVALUE_ALPHA) -> Check:
                 weight = 2
             msg = (
                 f"Doğrusallık ihlali şüphesi var (residual-fitted korelasyon = {trend_r:.3f}, "
-                f"{direction} eğilim, p = {_fmt_p(trend_p)} < {trend_alpha})."
+                f"{direction} eğilim, {_fmt_p(trend_p)} < {trend_alpha})."
             )
             remedy = (
                 "Doğrusal olmayan ilişki olabilir. Polynom terimi, log dönüşümü veya "

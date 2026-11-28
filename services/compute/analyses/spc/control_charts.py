@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from ..pipeline import attach_checks
 from . import constants as C
 from .run_rules import check_nelson_rules
 
@@ -167,6 +168,24 @@ def _table(table_id: str, title_tr: str, columns: List[Dict], rows: List[Dict]) 
 def _graph(graph_id: str, graph_type: str, spec: Dict) -> Dict:
     """AnalysisResult.graphs girdisi üretir."""
     return {"id": graph_id, "type": graph_type, "spec": spec}
+
+
+def _with_spc_checks(
+    result: Dict,
+    analysis_id: str,
+    values: np.ndarray,
+    context: Optional[Dict] = None,
+) -> Dict:
+    """Kart sonucuna varsayım kontrollerini ve Güven Kartını ekler.
+
+    ``CHECKS_BY_ANALYSIS[analysis_id]`` setindeki kontroller (process_stability,
+    subgroup_size, sample_size, missing_data, constant_column) çalıştırılır;
+    Nelson ihlalleri kartın kendi limitleriyle ``process_stability`` kontrolüne
+    kanıt olarak geçirilir (``chart_points`` tablosundaki çizilen noktalar).
+    Hesaplama mantığı değişmez; yalnızca ``checks`` + ``report_card`` eklenir.
+    """
+
+    return attach_checks(result, analysis_id, values, context=context)
 
 
 def _build_result(
@@ -392,7 +411,10 @@ def imr_chart(values, stage=None, rules=None, **kw) -> Dict:
         )
         result["chart"]["i_chart_valid"] = True
         result["chart"]["mr_violations"] = []
-        return result
+        return _with_spc_checks(
+            result, "imr_chart", arr,
+            {"subgroup_size": 1, "n_subgroups": 1},
+        )
 
     # Aşama bloklarına göre hesapla.
     stages_payload: List[Dict] = []
@@ -580,7 +602,7 @@ def imr_chart(values, stage=None, rules=None, **kw) -> Dict:
     result["chart"]["mr_violations"] = all_mr_viol
     result["chart"]["i_violations"] = all_i_viol
     result["i_chart_valid"] = i_chart_valid
-    return result
+    return _with_spc_checks(result, "imr_chart", arr, {"subgroup_size": 1})
 
 
 def _retag(v: Dict, chart_type: str) -> Dict:
@@ -681,7 +703,11 @@ def _xbar_chart_impl(
             else "S kartı (standart sapma) noktaları",
         )
         result["chart"]["aux_violations"] = []
-        return result
+        return _with_spc_checks(
+            result, f"xbar_{kind.lower()}_chart",
+            np.concatenate(subgroups),
+            {"subgroup_size": subgroup_size},
+        )
 
     chart_type = f"XBAR_{kind}"
     main_ct = f"{chart_type}_XBAR"
@@ -868,7 +894,11 @@ def _xbar_chart_impl(
     )
     result["chart"]["aux_violations"] = all_aux_viol
     result["chart"]["main_violations"] = all_main_viol
-    return result
+    return _with_spc_checks(
+        result, f"xbar_{kind.lower()}_chart",
+        pooled,
+        {"subgroup_size": subgroup_size},
+    )
 
 
 def xbar_r_chart(data, subgroup_size=None, **kw) -> Dict:
@@ -1096,7 +1126,10 @@ def p_chart(defectives, sample_sizes, **kw) -> Dict:
         warnings, None, "P kartı noktaları",
     )
     result["chart"]["p_bar"] = float(np.sum(d) / np.sum(n))
-    return result
+    return _with_spc_checks(
+        result, "p_chart", p,
+        {"subgroup_sizes": n.tolist(), "n_subgroups": int(n.shape[0])},
+    )
 
 
 def np_chart(defectives, sample_sizes, **kw) -> Dict:
@@ -1150,7 +1183,10 @@ def np_chart(defectives, sample_sizes, **kw) -> Dict:
         warnings, None, "NP kartı noktaları",
     )
     result["chart"]["p_bar"] = p_bar
-    return result
+    return _with_spc_checks(
+        result, "np_chart", d,
+        {"subgroup_sizes": n.tolist(), "n_subgroups": int(n.shape[0])},
+    )
 
 
 def c_chart(defects, **kw) -> Dict:
@@ -1192,7 +1228,7 @@ def c_chart(defects, **kw) -> Dict:
         warnings, None, "C kartı noktaları",
     )
     result["chart"]["c_bar"] = c_bar_all
-    return result
+    return _with_spc_checks(result, "c_chart", c)
 
 
 def u_chart(defects, areas, **kw) -> Dict:
@@ -1239,4 +1275,4 @@ def u_chart(defects, areas, **kw) -> Dict:
         warnings, None, "U kartı noktaları",
     )
     result["chart"]["u_bar"] = float(np.sum(c) / np.sum(a))
-    return result
+    return _with_spc_checks(result, "u_chart", u)

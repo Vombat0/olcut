@@ -19,8 +19,10 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from scipy import stats
 
+from ..pipeline import attach_checks, narrative_engine
 from . import constants as C
 from .control_charts import _is_subgroup_rows
+from rules.narrative import format_p_tr
 
 # Varsayılan hedefler — capability.md §3, 00-index.md "Varsayılan Eşikler".
 CPK_TARGETS = {
@@ -758,19 +760,13 @@ def capability_analysis(
         },
     }
 
-    narrative = {
-        "template_id": "capability_result",
-        "paragraphs_tr": [_capability_narrative_tr(
-            cpk, cpk_lower, distribution_fit, is_normal, ad_p, ppm_expected,
-            yield_percent, spec_type, usl, lsl, target,
-        )],
-        "params": {
-            "cpk": cpk, "distribution_fit": distribution_fit,
-            "spec_type": spec_type, "method": within_method,
-        },
-    }
+    narrative = _capability_narrative(
+        cpk, cpk_lower, distribution_fit, is_normal, ad_p, ppm_expected,
+        yield_percent, spec_type, usl, lsl, target,
+        within_method=within_method,
+    )
 
-    return {
+    result = {
         "scalars": scalars,
         "tables": tables,
         "graphs": graphs,
@@ -779,6 +775,22 @@ def capability_analysis(
         "distribution_fit": distribution_fit,
         "narrative": narrative,
     }
+
+    # ---- 9. Varsayım kontrolleri + Güven Kartı -------------------- #
+    # Hesaplama mantığı yukarıda aynen korundu; burada yalnızca
+    # rules.assumptions kontrolleri, Güven Kartı ve yorum eklenir
+    # (CHECKS_BY_ANALYSIS["capability_analysis"]).
+    return attach_checks(
+        result,
+        "capability_analysis",
+        values=all_values,
+        context={
+            "subgroup_sizes": [int(sg.shape[0]) for sg in subgroups],
+            "n_subgroups": len(subgroups),
+            "purpose": "capability",
+            "analysis_type": "capability",
+        },
+    )
 
 
 def _assessment_message_tr(cpk, distribution_fit) -> str:
@@ -797,6 +809,62 @@ def _assessment_message_tr(cpk, distribution_fit) -> str:
     if distribution_fit not in ("normal",):
         yorum += f" (dağılım: {distribution_fit} — dikkatle yorumlayın)"
     return yorum
+
+
+# capability_result şablonu slotları (rules/templates/capability_result.json).
+_CPK_YORUM_TR = {
+    "inadequate": "YETERSİZ",
+    "marginal": "MARJİNAL",
+    "adequate": "YETERLİ",
+    "excellent": "İYİ/ÜSTÜN",
+}
+
+
+def _capability_narrative(
+    cpk, cpk_lower, distribution_fit, is_normal, ad_p,
+    ppm_expected, yield_percent, spec_type, usl, lsl, target,
+    within_method: Optional[str] = None,
+) -> Dict:
+    """Yorum — NarrativeEngine (capability_result şablonu) ile üretilir.
+
+    Birinci paragraf şablon motorundan (koşullu varyant + slot doldurma);
+    ikinci paragraf spec/PPM/verim ayrıntısı (şablon dışı ek bilgi).
+    Motor çalışamazsa yalnızca ayrıntı paragrafı döner.
+    """
+
+    params = {
+        "cpk": cpk if cpk is not None and np.isfinite(cpk) else "N/A",
+        "yorum": _CPK_YORUM_TR[_assess_cpk(cpk)],
+        "normal": bool(is_normal and distribution_fit == "normal"),
+        "p_degeri": format_p_tr(ad_p) if ad_p is not None else "N/A",
+        "durum": (
+            "hedefi karşılıyor"
+            if cpk is not None and np.isfinite(cpk) and cpk >= CPK_CAPABLE_MIN
+            else "hedefin altında"
+        ),
+    }
+    paragraphs: List[str] = []
+    try:
+        rendered = narrative_engine().render("capability_result", params)
+        paragraphs.extend(rendered.get("paragraphs_tr") or [])
+    except (KeyError, ValueError, OSError):
+        paragraphs = []
+    paragraphs.append(
+        _capability_narrative_tr(
+            cpk, cpk_lower, distribution_fit, is_normal, ad_p,
+            ppm_expected, yield_percent, spec_type, usl, lsl, target,
+        )
+    )
+    return {
+        "template_id": "capability_result",
+        "paragraphs_tr": paragraphs,
+        "params": {
+            "cpk": cpk, "distribution_fit": distribution_fit,
+            "spec_type": spec_type, "method": within_method,
+            "yorum": params["yorum"], "normal": params["normal"],
+            "p_degeri": params["p_degeri"], "durum": params["durum"],
+        },
+    }
 
 
 def _capability_narrative_tr(

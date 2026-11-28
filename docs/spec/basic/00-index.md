@@ -19,14 +19,14 @@
 | [`03-one-sample-t.md`](03-one-sample-t.md) | Tek örneklem t testi (μ = μ₀) | ✅ |
 | [`04-two-sample-t.md`](04-two-sample-t.md) | İki örneklem t testi — varsayılan Welch, seçenek pooled | ✅ |
 | [`05-paired-t.md`](05-paired-t.md) | Eşleştirilmiş t testi (farklar üzerinden) | ✅ |
-| [`06-proportion.md`](06-proportion.md) | Tek ve iki oran testi (exact / normal+CC / Fisher / ki-kare) | ✅ |
-| [`07-anova-tukey.md`](07-anova-tukey.md) | Tek yönlü ANOVA + Tukey HSD (+ Bonferroni / Holm seçenekleri) | ✅ |
-| [`08-variance-tests.md`](08-variance-tests.md) | Eşit varyans: F-test, Bartlett, Levene (Brown-Forsythe) | ✅ |
+| [`06-proportions.md`](06-proportions.md) | Tek ve iki oran testi (exact / normal+CC / Fisher / ki-kare) | ✅ |
+| [`07-one-way-anova.md`](07-one-way-anova.md) | Tek yönlü ANOVA + Tukey HSD (+ Bonferroni / Holm seçenekleri) | ✅ |
+| [`08-equal-variance.md`](08-equal-variance.md) | Eşit varyans: F-test, Bartlett, Levene (Brown-Forsythe) | ✅ |
 | [`09-correlation.md`](09-correlation.md) | Pearson r ve Spearman ρ (+ Fisher z güven aralığı) | ✅ |
 | [`10-regression.md`](10-regression.md) | Basit ve çoklu doğrusal regresyon (OLS) | ✅ |
-| [`11-chi-square.md`](11-chi-square.md) | Ki-kare: uyum (GOF) + bağımsızlık (çapraz tablo), Fisher 2×2 | ✅ |
-| [`12-nonparametric.md`](12-nonparametric.md) | Mann-Whitney U, Wilcoxon signed-rank, Kruskal-Wallis + Dunn | ✅ |
-| [`13-power-sample-size.md`](13-power-sample-size.md) | Güç analizi ve örneklem büyüklüğü (t, oran, ANOVA; tahmin modu) | ✅ |
+| [`11-chi-square.md`](11-chi-square.md) | Ki-kare: uyum (GOF) + bağımsızlık (çapraz tablo), Fisher 2×2 | ⏳ |
+| [`12-nonparametric.md`](12-nonparametric.md) | Mann-Whitney U, Wilcoxon signed-rank, Kruskal-Wallis + Dunn | ⏳ |
+| [`13-power-sample-size.md`](13-power-sample-size.md) | Güç analizi ve örneklem büyüklüğü (t, oran, ANOVA; tahmin modu) | ⏳ |
 
 ---
 
@@ -118,7 +118,7 @@ Bu bileşenler bir kez tanımlanır; analiz dosyaları bunlara ID ile atıfta bu
 | `CTRL-EQ-VAR` | Eşit varyans | **04,07,08** | Levene (median, Brown-Forsythe) varsayılan; Bartlett seçenek; ek kural: varyans oranı 4–10 => warn, >10 => fail |
 | `CTRL-EXP-COUNT` | Beklenen sıklık | 06, 11 | Ki-kare için E ≥ 5 / E ≥ 1 kuralı; 2×2'de Fisher |
 | `CTRL-LIN` | Doğrusallık | 09, 10 | 09: \|r_pearson − ρ_spearman\| > 0.10 → uyarı; 10: RESET p < 0.05 |
-| `CTRL-HOMO` | Homojen varyans (kalıntı) | 10 | Breusch-Pagan LM, χ²_k, p < 0.05 → `fail` (robust SE öner) |
+| `CTRL-HOMO` | Homojen varyans (kalıntı) | 10 | Breusch-Pagan LM; `p ≥ 0.05` → `pass`; `p < 0.05` + HC3 → `warn`; `p < 0.05` + klasik SE → `fail` |
 | `CTRL-DW` | Durbin-Watson | 10 (zaman sıralı veri) | DW ∈ [1.5, 2.5] → pass; dışı → `warn` |
 | `CTRL-INFL` | Etki/çoklu doğrusallık | 10 | Cook D > 4/n → warn; kaldıraç h > 2p/n → warn; VIF > 10 → fail, 5–10 → warn |
 | `CTRL-SHAPE` | Benzer şekil | 12 (Mann-Whitney) | Medyan yorumu için şekil benzerliği notu; Levene(ranks) ile kontrol |

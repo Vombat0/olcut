@@ -90,7 +90,7 @@ def check_capability_normality(
             status = CHECK_STATUS_PASS
             weight = 1
             msg = (
-                f"Dağılım normal (AD p = {_fmt_p(p)}); standart Cp/Cpk/Pp/Ppk hesaplanabilir."
+                f"Dağılım normal (AD {_fmt_p(p)}); standart Cp/Cpk/Pp/Ppk hesaplanabilir."
             )
             remedy = "Normallik sağlanıyor; standart yeterlilik indeksleri kullanılabilir."
             distribution_fit = "normal"
@@ -102,7 +102,7 @@ def check_capability_normality(
                 status = CHECK_STATUS_WARN
                 weight = 2
                 msg = (
-                    f"Dağılım normal DEĞİL (AD p = {_fmt_p(p)} < {alpha}), ancak n={n} "
+                    f"Dağılım normal DEĞİL (AD {_fmt_p(p)} < {alpha}), ancak n={n} "
                     "için CLT ile tolerable."
                 )
                 remedy = (
@@ -113,7 +113,7 @@ def check_capability_normality(
                 status = CHECK_STATUS_FAIL
                 weight = 3
                 msg = (
-                    f"Dağılım normal DEĞİL (AD p = {_fmt_p(p)} < {alpha}, n={n}); "
+                    f"Dağılım normal DEĞİL (AD {_fmt_p(p)} < {alpha}, n={n}); "
                     "standart Cp/Cpk yanıltıcı olabilir."
                 )
                 remedy = (
