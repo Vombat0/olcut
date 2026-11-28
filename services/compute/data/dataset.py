@@ -12,7 +12,7 @@ from typing import Optional, List, Dict, Any
 import numpy as np
 import pandas as pd
 
-from .types import clean_turkish_number
+from .types import clean_turkish_number, _looks_like_code
 
 
 # ------------------------------------------------------------
@@ -73,7 +73,8 @@ class Dataset:
             self.columns = []
         if self.row_count <= 0 and len(self.columns) > 0:
             # values uzunluğundan türeltilebilir
-            first_len = len(self.columns[0].values) if self.columns[0].values else 0
+            first_vals = self.columns[0].values
+            first_len = len(first_vals) if first_vals is not None and getattr(first_vals, 'size', 0) > 0 else 0
             self.row_count = first_len
 
     def to_analysis_payload(self, column_names: Optional[List[str]] = None) -> Dict[str, Any]:
@@ -172,7 +173,6 @@ def from_pandas_df(df: "pd.DataFrame", source_name: str = "unknown") -> Dataset:
 
         # Tip çıkarımı serisi
         # Tüm değerler mı boş?
-        print(f"DEBUG: col_name={col_name}, len(non_null)={len(non_null)}")  # DEBUG
         if len(non_null) == 0:
             dtype = "empty"
             confidence = 1.0
@@ -191,8 +191,19 @@ def from_pandas_df(df: "pd.DataFrame", source_name: str = "unknown") -> Dataset:
         h_count = sum(1 for v in str_vals if v.lower() in {"h", "hayır", "no", "false", "0"})
 
         if e_count / len(non_null) > 0.6 or h_count / len(non_null) > 0.6:
-            # Boolean
-            values = np.array(non_null.values, dtype=float)
+            # Boolean: mapped values to 0.0 and 1.0
+            value_map = {}
+            for v in non_null:
+                vl = str(v).lower()
+                if vl in {"e", "evet", "yes", "true", "1"}:
+                    value_map[str(v)] = 1.0
+                elif vl in {"h", "hayır", "no", "false", "0"}:
+                    value_map[str(v)] = 0.0
+                else:
+                    # Karışık verilerde fallback
+                    value_map[str(v)] = 0.0
+
+            values = np.array([value_map[str(v)] for v in non_null], dtype=float)
             confidence = min(1.0, (e_count + h_count) / len(non_null) + 0.1)
             dtype = "boolean"
             stats = None
@@ -257,15 +268,12 @@ def from_pandas_df(df: "pd.DataFrame", source_name: str = "unknown") -> Dataset:
 
             confidence = min(1.0, parse_ratio + 0.1)
 
-            # Unique ratio kontrolü: sayısal görünen ama kategori
             valid_count = sum(1 for v in parsed_vals if v is not None and not np.isnan(v))
-            if valid_count > 0:
-                unique_ratio = len(set(str(v) for v in parsed_vals if v is not None and not np.isnan(v))) / valid_count
-            else:
-                unique_ratio = 0
 
-            if unique_ratio > 0.8:
-                # Sayısal görünen ama çok unique → kategori/parça kodu
+            # Parça kodu sezgiseli: baştaki sıfır sinyali ("0012").
+            # Yüksek benzersizlik (unique_ratio) sinyal olarak KULLANILMAZ —
+            # sürekli ölçüm verisi doğası gereği yüksek benzersizliğe sahiptir.
+            if _looks_like_code(raw_values):
                 dtype = "categorical"
                 confidence = 0.6
                 values = np.array(

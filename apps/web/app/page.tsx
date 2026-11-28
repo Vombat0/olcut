@@ -25,9 +25,9 @@ export default function HomePage() {
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-2xl">
-      <h1 className="text-3xl font-bold text-slate-900 mb-2">Ölçüt</h1>
+      <h2 className="text-2xl font-bold text-slate-900 mb-2">Ölçüm verinizi yükleyin</h2>
       <p className="text-lg text-slate-600 mb-8">
-        Ölçüm verinizi yükleyin, süreç kararlılığını ve yeterliliğini saniyeler içinde görün.
+        Süreç kararlılığını ve yeterliliğini saniyeler içinde görün.
       </p>
 
       <DataSourcePanel onFileSelected={handleFileSelected} />

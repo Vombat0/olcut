@@ -4,17 +4,33 @@ Web tabanlı istatistiksel süreç kontrolü (SPC) ve kalite analizi motoru.
 """
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 import hashlib
 import json
 
+# API router'larını içe aktar
+from api import datasets, analyses
+
 app = FastAPI(
     title="Ölçüt Compute Service",
-    version="0.1.0",
+    version="0.2.0",
     description="Statistical Process Control and Quality Analysis Engine"
 )
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Router'ları ekle
+app.include_router(datasets.router, prefix="/api")
+app.include_router(analyses.router, prefix="/api")
 
 
 class AnalysisSpec(BaseModel):
@@ -57,6 +73,20 @@ async def health_check():
     return {
         "status": "ok",
         "service": "compute",
+        "version": "0.2.0",
+        "analyses": 5,
+        "timestamp": datetime.utcnow().isoformat() + "Z"
+    }
+
+
+@app.get("/api/health")
+async def health_check_api():
+    """API öneki ile sağlık kontrolü (proxy için)."""
+    return {
+        "status": "ok",
+        "service": "compute",
+        "version": "0.2.0",
+        "analyses": 5,
         "timestamp": datetime.utcnow().isoformat() + "Z"
     }
 
@@ -74,7 +104,7 @@ async def analyze(spec: AnalysisSpec):
     inputs_hash = hashlib.sha256(
         json.dumps(spec.inputs if hasattr(spec, 'inputs') else []).encode()
     ).hexdigest()[:16]
-    
+
     return AnalysisResult(
         analysis_id=f"analysis_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}",
         spec_version="0.1.0",
@@ -93,8 +123,8 @@ async def root():
     """API kök endpoint'i."""
     return {
         "name": "Ölçüt Compute Service",
-        "version": "0.1.0",
-        "endpoints": ["/health", "/spec/{spec_id}", "/analyze"]
+        "version": "0.2.0",
+        "endpoints": ["/health", "/api/health", "/spec/{spec_id}", "/analyze", "/api/datasets"]
     }
 
 

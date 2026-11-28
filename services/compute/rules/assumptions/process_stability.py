@@ -180,6 +180,8 @@ def check_process_stability(
     lcl: Optional[float] = None,
     sigma_within: Optional[float] = None,
     rules: Optional[list[int]] = None,
+    *,
+    violations_override: list[dict] | None = None,
 ) -> Check:
     """SPC serisinde Nelson kural ihlali var mı diye kontrol eder.
 
@@ -226,7 +228,10 @@ def check_process_stability(
 
         active_rules = rules if rules else list(NELSON_RULES_DEFAULT)
 
-        violations = _nelson_violations(arr, cl, ucl, lcl, sigma_within, active_rules)
+        if violations_override is not None:
+            violations = violations_override
+        else:
+            violations = _nelson_violations(arr, cl, ucl, lcl, sigma_within, active_rules)
 
         critical = [v for v in violations if v["severity"] == "critical"]
         warnings = [v for v in violations if v["severity"] == "warning"]
@@ -258,6 +263,8 @@ def check_process_stability(
             msg = f"Süreç kararlı — Nelson/WE kural ihlali yok (n={n})."
             remedy = "Süreç kararlı; analiz ve yeterlilik hesaplamalarına devam edilebilir."
 
+        source = "dashboard" if violations_override is not None else "check"
+
         return Check(
             check="process_stability",
             status=status,
@@ -281,6 +288,7 @@ def check_process_stability(
                 "critical_count": n_crit,
                 "warning_count": n_warn,
                 "process_stable": n_crit == 0,
+                "source": source,
             },
             message_tr=msg,
             remedy_tr=remedy,

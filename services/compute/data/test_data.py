@@ -552,5 +552,118 @@ def test_read_csv_semicolon_turkish_decimal():
         assert df["miktar"].dtype == object
     finally:
         os.unlink(path)
+
+
+# ------------------------------------------------------------
+# Test clean_turkish_number — ayırıcı kuralları (nokta/virgül)
+# ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        # Tek nokta, ondalık hane sayısı 3 değil → ondalık ayırıcı
+        ("10.5", 10.5),
+        ("1.5", 1.5),
+        # Tam kısım "0" → ondalık ayırıcı
+        ("0.001", 0.001),
+        ("1.25", 1.25),
+        # Sadece virgül → ondalık ayırıcı (Türkçe)
+        ("9,778", 9.778),
+        # Nokta + virgül birlikte → son ayırıcı belirler
+        ("1.234,56", 1234.56),
+        ("1,234.56", 1234.56),
+        # Tek nokta + tam 3 hane → belirsiz, binlik varsay
+        ("1.234", 1234.0),
+        # Birden fazla nokta → hepsi binlik ayırıcı
+        ("1.234.567", 1234567.0),
+        # Negatif ondalık
+        ("-10.5", -10.5),
+        # Yüzde (virgül ondalık)
+        ("%12,5", 0.125),
+    ],
+)
+def test_clean_turkish_number_separator_rules(raw, expected):
+    """Nokta/virgül ayırıcı kuralları: tek nokta hane sayısına göre çözülür."""
+    assert clean_turkish_number(raw) == pytest.approx(expected)
+
+
+# ------------------------------------------------------------
+# Test from_pandas_df — sürekli ölçüm vs parça kodu sınıflandırma
+# ------------------------------------------------------------
+
+
+def test_continuous_measurement_stays_numeric():
+    """200 satır, 188 benzersiz sürekli ölçüm değeri → numeric OLMALI.
+
+    Sürekli ölçüm verisi doğası gereği yüksek benzersizliğe sahiptir;
+    yüksek benzersizlik kategorik sınıflandırma sebebi olamaz.
+    """
+    unique_vals = [f"{9.5 + i * 0.017:.2f}" for i in range(188)]
+    vals = unique_vals + unique_vals[:12]  # 200 satır, 188 benzersiz
+    assert len(vals) == 200
+    assert len(set(vals)) == 188
+
+    df = pd.DataFrame({"cap_mm": vals})
+    ds = from_pandas_df(df, source_name="olcum_sim")
+    col = ds.columns[0]
+    assert col.dtype == "numeric", (
+        f"cap_mm '{col.dtype}' olarak sınıflandırıldı, numeric olmalı"
+    )
+    assert col.stats is not None
+    # Değerler 9.50–12.68 bandında: nokta ondalık olarak parse edilmeli
+    assert 10.5 < col.stats["mean"] < 11.5
+
+
+def test_leading_zero_code_is_categorical():
+    """"0012" tarzı baştaki sıfırlı kodlar → categorical (parça kodu)."""
+    df = pd.DataFrame({"parca_kodu": ["0012", "0013", "0014"]})
+    ds = from_pandas_df(df, source_name="kod")
+    assert ds.columns[0].dtype == "categorical"
+
+
+def test_part_code_with_prefix_is_categorical():
+    """"parça-001" tarzı önekli kodlar → categorical."""
+    df = pd.DataFrame({"parca": ["parça-001", "parça-002", "parça-003"]})
+    ds = from_pandas_df(df, source_name="kod")
+    assert ds.columns[0].dtype == "categorical"
+
+
+def test_integer_counter_is_numeric():
+    """1..40 tekrarlı grup numarası → numeric."""
+    vals = [str((i % 40) + 1) for i in range(200)]
+    assert len(set(vals)) == 40
+    df = pd.DataFrame({"grup": vals})
+    ds = from_pandas_df(df, source_name="grup")
+    assert ds.columns[0].dtype == "numeric"
+
+
+# ------------------------------------------------------------
+# Uçtan uca: gerçek örnek dosya
+# ------------------------------------------------------------
+
+
+def test_turkish_measurement_column_end_to_end():
+    """samples/olcumler_turkce.csv: cap_mm numeric olmalı, ortalama ~10.2."""
+    sample_path = os.path.normpath(
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "..", "..", "..",
+            "samples", "olcumler_turkce.csv",
+        )
+    )
+    assert os.path.exists(sample_path), f"Örnek dosya yok: {sample_path}"
+
+    df, _info = read_file(sample_path)
+    ds = from_pandas_df(df, source_name="olcumler_turkce.csv")
+
+    cap = next(c for c in ds.columns if c.name == "cap_mm")
+    assert cap.dtype == "numeric", (
+        f"cap_mm '{cap.dtype}' olarak sınıflandırıldı, numeric olmalı"
+    )
+    assert cap.stats is not None
+    assert 9.5 < cap.stats["mean"] < 11.0
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

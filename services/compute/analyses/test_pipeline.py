@@ -51,8 +51,11 @@ CONTRACT_CARD_STATUSES = ("ok", "caution", "risk")  # AnalysisResult.json enum'u
 VALID_CHECK_STATUSES = ("pass", "warn", "fail", "na")
 
 
-def _stable_values(n: int = 125, seed: int = 11) -> np.ndarray:
-    """Kararlı, normal dağılımlı seri (Nelson ihlali yok, sabit seed)."""
+def _stable_values(n: int = 125, seed: int = 52) -> np.ndarray:
+    """Kararlı, normal dağılımlı seri (Nelson ihlali yok, sabit seed).
+
+    Seed 52: 30 ve 200 gözlemde kritik ihlal 0, report_card 'ok' üretir.
+    """
     return np.random.default_rng(seed).normal(10.0, 1.0, n)
 
 
@@ -452,3 +455,130 @@ class TestJsonSerializable:
     def test_attach_checks_rejects_non_dict(self):
         with pytest.raises(TypeError):
             attach_checks([1, 2, 3], "imr_chart", [1.0, 2.0])
+
+
+# ================================================================= #
+# 9. process_stability tutarlılığı (violations_override)
+# ================================================================= #
+
+
+class TestProcessStabilityConsistency:
+    def test_violations_override_skips_nelson_calculation(self, monkeypatch):
+        """violations_override verildiğinde _nelson_violations çağrılmaz, sayı override'tan gelir."""
+        from rules.assumptions import process_stability as ps
+
+        call_count = {"nelson": 0}
+
+        def mock_nelson(points, cl, ucl, lcl, sigma_within, rules):
+            call_count["nelson"] += 1
+            return []
+
+        monkeypatch.setattr(ps, "_nelson_violations", mock_nelson)
+
+        override_violations = [
+            {"rule": 1, "index": 5, "severity": "critical", "message": "Test K1"},
+            {"rule": 2, "index": 10, "severity": "critical", "message": "Test K2"},
+            {"rule": 5, "index": 15, "severity": "warning", "message": "Test K5"},
+        ]
+
+        check = ps.check_process_stability(
+            [10.0] * 20,
+            cl=10.0, ucl=13.0, lcl=7.0, sigma_within=1.0,
+            violations_override=override_violations,
+        )
+
+        # _nelson_violations çağrılmamalı
+        assert call_count["nelson"] == 0
+        # critical_count override'tan gelmeli (2 kritik)
+        assert check.evidence["critical_count"] == 2
+        assert check.evidence["warning_count"] == 1
+        assert check.evidence["source"] == "dashboard"
+        assert check.status == "fail"
+
+    def test_without_override_uses_nelson_calculation(self, monkeypatch):
+        """Override yoksa eski davranış aynı kalır (Nelson hesaplanır)."""
+        from rules.assumptions import process_stability as ps
+
+        call_count = {"nelson": 0}
+
+        def mock_nelson(points, cl, ucl, lcl, sigma_within, rules):
+            call_count["nelson"] += 1
+            return [
+                {"rule": 1, "index": 5, "severity": "critical", "message": "Nelson K1"},
+            ]
+
+        monkeypatch.setattr(ps, "_nelson_violations", mock_nelson)
+
+        check = ps.check_process_stability(
+            [10.0] * 20,
+            cl=10.0, ucl=13.0, lcl=7.0, sigma_within=1.0,
+        )
+
+        # _nelson_violations çağrılmalı
+        assert call_count["nelson"] == 1
+        assert check.evidence["critical_count"] == 1
+        assert check.evidence["source"] == "check"
+
+    def test_quality_dashboard_critical_counts_match(self):
+        """quality_dashboard: decision.violations_summary.critical_count == process_stability check mesajındaki sayı."""
+        import re
+
+        # Nelson ihlali yaratan veri (Kural 1 + MR kartı ihlali)
+        rng = np.random.default_rng(42)
+        values = rng.normal(10.0, 1.0, 200)
+        # Kural 1 ihlali: limit dışı nokta
+        values[50] = 25.0
+        values[100] = 25.0
+        # MR kartı ihlali simülasyonu: büyük değişim
+        values[150] = 5.0
+
+        d = quality_dashboard(values, usl=13.0, lsl=7.0)
+
+        # Panodaki kritik sayısı
+        panel_critical = d["decision"]["violations_summary"]["critical_count"]
+
+        # process_stability kontrolündeki kritik sayısı (evidence'dan)
+        stab = _by_id(d["checks"])["process_stability"]
+        check_critical = stab["evidence"]["critical_count"]
+
+        # İki sayı EŞİT olmalı
+        assert panel_critical == check_critical, (
+            f"Pano kritik={panel_critical}, Kontrol kritik={check_critical}"
+        )
+        # source dashboard olmalı
+        assert stab["evidence"]["source"] == "dashboard"
+
+    def test_quality_dashboard_real_data_shift_scenario(self):
+        """200 ölçüm, kayma senaryosu: iki sayı eşit."""
+        import re
+
+        rng = np.random.default_rng(123)
+        values = rng.normal(10.0, 0.5, 200)
+        # Süreç kayması: ortalamayı şift et
+        values[100:] += 2.0  # 1.0 -> 3.0 kayması
+
+        d = quality_dashboard(values, usl=13.0, lsl=7.0)
+
+        panel_critical = d["decision"]["violations_summary"]["critical_count"]
+        stab = _by_id(d["checks"])["process_stability"]
+        check_critical = stab["evidence"]["critical_count"]
+
+        assert panel_critical == check_critical, (
+            f"Kayma senaryosu: Pano={panel_critical}, Kontrol={check_critical}"
+        )
+        # Her ikisi de > 0 olmalı (kayma Nelson ihlali yaratmalı)
+        assert panel_critical > 0
+
+    def test_quality_dashboard_stable_process_both_zero(self):
+        """Kararlı süreçte ikisi de 0."""
+        # Seed 7: 200 gözlemde kritik ihlal 0 üretir (yeni rng ile doğrudan).
+        stable_200 = np.random.default_rng(7).normal(10.0, 1.0, 200)
+        d = quality_dashboard(stable_200, usl=13.0, lsl=7.0)
+
+        panel_critical = d["decision"]["violations_summary"]["critical_count"]
+        stab = _by_id(d["checks"])["process_stability"]
+        check_critical = stab["evidence"]["critical_count"]
+
+        assert panel_critical == 0
+        assert check_critical == 0
+        assert panel_critical == check_critical

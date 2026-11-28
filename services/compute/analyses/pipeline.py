@@ -285,6 +285,7 @@ def _invoke_check(check_id: str, values: Any, context: Optional[Dict]) -> Check:
     if check_id == "process_stability":
         # Nelson ihlalleri kart hesabıyla aynı limitlerde değerlendirilir;
         # limitler verilmezse kontrol kendi limitlerini veriden türetir.
+        # violations_override varsa (örn. quality_dashboard'tan), yeniden hesaplama atlanır.
         return check_process_stability(
             values,
             cl=ctx.get("cl"),
@@ -292,6 +293,7 @@ def _invoke_check(check_id: str, values: Any, context: Optional[Dict]) -> Check:
             lcl=ctx.get("lcl"),
             sigma_within=ctx.get("sigma_within"),
             rules=ctx.get("rules"),
+            violations_override=ctx.get("violations_override"),
         )
     if check_id == "subgroup_size":
         return check_subgroup_size(

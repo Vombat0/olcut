@@ -485,6 +485,16 @@ def quality_dashboard(
     plotted = np.asarray(
         [row["value"] for row in chart["tables"][0]["rows"]], dtype=np.float64
     )
+    # Tüm kritik ihlalleri (I kartı + MR/aux kartı) process_stability kontrolüne
+    # aktar — böylece kart ve pano aynı sayıyı gösterir.
+    # Kontrol `message` anahtarını bekler; kart ihlallerinde `message_tr` var.
+    def _to_check_violation(v: dict) -> dict:
+        out = dict(v)
+        if "message_tr" in out and "message" not in out:
+            out["message"] = out.pop("message_tr")
+        return out
+
+    all_violations = [_to_check_violation(v) for v in main_violations + aux_violations]
     result = attach_checks(
         result,
         "quality_dashboard",
@@ -497,6 +507,7 @@ def quality_dashboard(
             "n_subgroups": chart_overall.get("n_subgroups"),
             "subgroup_sizes": chart_overall.get("subgroup_sizes") or None,
             "subgroup_size": subgroup_size,
+            "violations_override": all_violations,
         },
         stability_values=plotted,
     )

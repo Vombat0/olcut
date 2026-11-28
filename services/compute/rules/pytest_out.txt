@@ -1,0 +1,75 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/ahmet/iş-projeleri/services/compute/rules
+plugins: anyio-4.16.0
+collecting ... collected 50 items
+
+test_rules.py::test_normality_pass PASSED                                [  2%]
+test_rules.py::test_normality_fail_small_skewed PASSED                   [  4%]
+test_rules.py::test_normality_clt_note PASSED                            [  6%]
+test_rules.py::test_outliers_pass PASSED                                 [  8%]
+test_rules.py::test_outliers_fail PASSED                                 [ 10%]
+test_rules.py::test_sample_size_pass PASSED                              [ 12%]
+test_rules.py::test_sample_size_fail PASSED                              [ 14%]
+test_rules.py::test_equal_variance_pass PASSED                           [ 16%]
+test_rules.py::test_equal_variance_fail PASSED                           [ 18%]
+test_rules.py::test_independence_pass PASSED                             [ 20%]
+test_rules.py::test_constant_column_fail PASSED                          [ 22%]
+test_rules.py::test_constant_column_pass PASSED                          [ 24%]
+test_rules.py::test_missing_data_pass PASSED                             [ 26%]
+test_rules.py::test_missing_data_fail PASSED                             [ 28%]
+test_rules.py::test_multicollinearity_pass PASSED                        [ 30%]
+test_rules.py::test_multicollinearity_fail PASSED                        [ 32%]
+test_rules.py::test_influential_points_pass PASSED                       [ 34%]
+test_rules.py::test_linearity_pass PASSED                                [ 36%]
+test_rules.py::test_expected_frequency_pass PASSED                       [ 38%]
+test_rules.py::test_expected_frequency_fail PASSED                       [ 40%]
+test_rules.py::test_process_stability_pass PASSED                        [ 42%]
+test_rules.py::test_capability_normality_pass PASSED                     [ 44%]
+test_rules.py::test_capability_normality_fail PASSED                     [ 46%]
+test_rules.py::test_subgroup_size_pass PASSED                            [ 48%]
+test_rules.py::test_subgroup_size_fail PASSED                            [ 50%]
+test_rules.py::test_duplicate_rows_pass PASSED                           [ 52%]
+test_rules.py::test_duplicate_rows_fail PASSED                           [ 54%]
+test_rules.py::test_check_valid_statuses PASSED                          [ 56%]
+test_rules.py::test_check_invalid_weight_raises PASSED                   [ 58%]
+test_rules.py::test_runner_isolation PASSED                              [ 60%]
+test_rules.py::test_report_card_ok PASSED                                [ 62%]
+test_rules.py::test_report_card_single_fail_is_risk PASSED               [ 64%]
+test_rules.py::test_report_card_caution PASSED                           [ 66%]
+test_rules.py::test_report_card_fail_weight_more_than_warn PASSED        [ 68%]
+test_rules.py::test_p_format_tr PASSED                                   [ 70%]
+test_rules.py::test_number_tr PASSED                                     [ 72%]
+test_rules.py::test_narrative_render_tr PASSED                           [ 74%]
+test_rules.py::test_narrative_locales_loaded PASSED                      [ 76%]
+test_rules.py::test_report_card_pass_plus_na_is_ok PASSED                [ 78%]
+test_rules.py::test_report_card_all_na_is_na PASSED                      [ 80%]
+test_rules.py::test_report_card_partial_na_with_warn PASSED              [ 82%]
+test_rules.py::test_report_card_partial_na_with_fail_is_risk PASSED      [ 84%]
+test_rules.py::test_report_card_empty_list_is_na PASSED                  [ 86%]
+test_rules.py::test_no_double_p_label PASSED                             [ 88%]
+test_rules.py::test_no_double_p_label_equal_variance PASSED              [ 90%]
+test_rules.py::test_no_double_p_label_linearity PASSED                   [ 92%]
+test_rules.py::test_report_card_counts_top_level PASSED                  [ 94%]
+test_rules.py::test_report_card_counts_sum PASSED                        [ 96%]
+test_rules.py::test_summary_no_duplicate_sentences PASSED                [ 98%]
+test_rules.py::test_no_turkish_typos PASSED                              [100%]
+
+=============================== warnings summary ===============================
+test_rules.py::test_normality_pass
+test_rules.py::test_normality_fail_small_skewed
+test_rules.py::test_normality_clt_note
+test_rules.py::test_no_turkish_typos
+  /home/ahmet/iş-projeleri/services/compute/rules/assumptions/normality.py:26: FutureWarning: As of SciPy 1.17, users must choose a p-value calculation method by providing the `method` parameter. `method='interpolate'` interpolates the p-value from pre-calculated tables; `method` may also be an instance of `MonteCarloMethod` to approximate the p-value via Monte Carlo simulation. When `method` is specified, the result object will include a `pvalue` attribute and not attributes `critical_value`, `significance_level`, or `fit_result`. Beginning in 1.19.0, these other attributes will no longer be available, and a p-value will always be computed according to one of the available `method` options.
+    result = stats.anderson(values, dist="norm")
+
+test_rules.py::test_capability_normality_pass
+test_rules.py::test_capability_normality_fail
+test_rules.py::test_no_double_p_label
+test_rules.py::test_no_turkish_typos
+  /home/ahmet/iş-projeleri/services/compute/rules/assumptions/capability_normality.py:24: FutureWarning: As of SciPy 1.17, users must choose a p-value calculation method by providing the `method` parameter. `method='interpolate'` interpolates the p-value from pre-calculated tables; `method` may also be an instance of `MonteCarloMethod` to approximate the p-value via Monte Carlo simulation. When `method` is specified, the result object will include a `pvalue` attribute and not attributes `critical_value`, `significance_level`, or `fit_result`. Beginning in 1.19.0, these other attributes will no longer be available, and a p-value will always be computed according to one of the available `method` options.
+    result = stats.anderson(arr, dist="norm")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 50 passed, 8 warnings in 30.32s ========================

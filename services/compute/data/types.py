@@ -81,8 +81,33 @@ def clean_turkish_number(val: str) -> Optional[float]:
                 val = val.replace(",", "", comma_count - 1)
                 val = val.replace(",", ".", 1)
     elif has_dot:
-        # Sadece nokta: binlerler ayırçısı olabilir, temizle
-        val = val.replace(".", "")
+        # Sadece nokta (virgül yok)
+        if val.count(".") > 1:
+            # Birden fazla nokta → hepsi binlik ayırıcı ("1.234.567" → 1234567)
+            val = val.replace(".", "")
+        else:
+            # Tek nokta: işareti ayırıp gövdeyi incele ("-10.5" → "10.5")
+            sign = ""
+            body = val
+            if body and body[0] in "+-":
+                sign = body[0]
+                body = body[1:]
+            int_part, _, frac_part = body.partition(".")
+            if (not int_part) or int_part == "0" or len(frac_part) != 3:
+                # Tam kısım "0" ("0.001") veya hane sayısı 3 değil ("10.5",
+                # "1.25") → nokta ondalık ayırıcı; float() doğrudan çözer.
+                pass
+            else:
+                # Tek nokta + tam kısım "0" değil + tam 3 hane → belirsiz
+                # ("1.234" binlik de olabilir ondalık da). Binlik varsay ve
+                # uyarı üret.
+                logger.warning(
+                    "Belirsiz sayı formatı: %r — nokta binlik ayırıcı varsayıldı "
+                    "('1.234' → 1234). Ondalık kasıtlıysa veride '1,234' ya da "
+                    "'1.2340' biçimi kullanın.",
+                    val,
+                )
+                val = sign + int_part + frac_part
     elif has_comma:
         # Sadece virgül: ondalık ayırıcı yap
         val = val.replace(",", ".")
@@ -94,6 +119,33 @@ def clean_turkish_number(val: str) -> Optional[float]:
         return result
     except ValueError:
         return None
+
+
+# ------------------------------------------------------------
+# Helper: Parça kodu sezgiseli
+# ------------------------------------------------------------
+
+
+def _looks_like_code(raw_values: list[str]) -> bool:
+    """Parça kodu sezgiseli: ham değer baştaki sıfır içeriyorsa kod'dur ("0012").
+
+    Sürekli ölçüm verisi doğası gereği yüksek benzersizliğe sahip olabilir;
+    bu yüzden benzersizlik oranı (unique_ratio) tip belirlemede sinyal
+    olarak kullanılmaz — yalnızca baştaki sıfır deseni kullanılır.
+    """
+    digit_like = 0
+    leading_zero = 0
+    for rv in raw_values:
+        s = rv.strip()
+        if not s:
+            continue
+        # yalnızca rakam + tek ayırıcı içeren değerler
+        if not all(ch.isdigit() or ch in ".,-" for ch in s):
+            continue
+        digit_like += 1
+        if len(s) > 1 and s[0] == "0" and s[1].isdigit():
+            leading_zero += 1
+    return digit_like > 0 and leading_zero / digit_like > 0.8
 
 
 # ------------------------------------------------------------
@@ -290,15 +342,15 @@ def infer_type_from_values(
             )
             confidence *= 0.95  # Biraz confidence azalt
 
-        # Sayısal görünen ama kategori olması gereken durumlar
-        # (ör. parça kodu "0012") - heuristic: if majority numeric but unique ratio high, uyarı
-        if numeric_count < n_non_empty:  # Bazı parse edilemedi
-            unique_ratio = len(set(str(v) for v in numeric_vals if v is not None and not np.isnan(v))) / max(1, numeric_count)
-            if unique_ratio > 0.8 and numeric_count / n_non_empty < 0.9:
-                warnings.append(
-                    "Sayısal görünen ancak çok fazla farklı değer (muhtemel parça kodu). "
-                    "Numeric tipine rağmen kategori olarak ele alınabilir."
-                )
+        # Sayısal görünen değerler arasında parça kodu sezgiseli:
+        # baştaki sıfır deseni ("0012"). Yüksek benzersizlik sinyali
+        # KULLANILMAZ — sürekli ölçüm verisi de yüksek benzersizliğe sahiptir.
+        if _looks_like_code(non_empty):
+            warnings.append(
+                "Değerlerin çoğu sayısal görünüyor ancak baştaki sıfır deseni "
+                "parça koduna işaret ediyor; kategorik olarak işleniyor."
+            )
+            return "categorical", 0.6, np.array(non_empty, dtype=object), warnings
 
         warnings.append(
             f"Numeric tip algılandı: {numeric_count}/{n_non_empty} değer sayı olarak parse edildi."
@@ -309,18 +361,16 @@ def infer_type_from_values(
     # Sayısal görünen ama kategori (parça kodu "0012", telefon no vb.)
     unique_ratio = len(set(non_empty)) / n_non_empty if n_non_empty > 0 else 0
 
-    # Eğer %80'den fazla farklı değer varsa → categorical (muhtemelen kod/adı)
-    # VE sayısal parse ediliyorsa da categorical uyarısı
-    if unique_ratio > 0.8 and numeric_count / n_non_empty > 0.3:
-        # Sayısal ama çok unique → ihtimalle kategori/parça kodu
-        # String dizisi döndür
+    # Parça kodu sezgiseli: baştaki sıfır deseni + kısmen sayısal parse.
+    # Yüksek benzersizlik (unique_ratio) tek başına sınıflandırma sebebi
+    # DEĞİLDİR — sürekli ölçüm verisi de yüksek benzersizliğe sahiptir.
+    if _looks_like_code(non_empty) and numeric_count / n_non_empty > 0.3:
         arr = np.array(non_empty, dtype=object)
-        confidence = min(1.0, unique_ratio * 0.8 + 0.2)
         warnings.append(
-            "Sayısal görünen ancak çok fazla farklı değer (unique ratio > 0.8). "
-            "Olası kategori/parça kodu olarak işleniyor."
+            "Baştaki sıfır deseni parça koduna işaret ediyor; "
+            "kategorik olarak işleniyor."
         )
-        return "categorical", confidence, arr, warnings
+        return "categorical", 0.6, arr, warnings
 
     # Sadece kategorik - çok unique
     if unique_ratio > 0.9:
@@ -596,15 +646,10 @@ def from_pandas_df(df: "pd.DataFrame", source_name: str = "unknown") -> Dataset:
                 # Confidence
                 confidence = min(1.0, ratio + 0.1)
 
-                # Unique ratio kontrolü: sayısal görünen ama kategori
-                valid_count = sum(1 for v in parsed_vals if v is not None and not np.isnan(v))
-                if valid_count > 0:
-                    unique_ratio = len(set(str(v) for v in parsed_vals if v is not None and not np.isnan(v))) / valid_count
-                else:
-                    unique_ratio = 0
-
-                if unique_ratio > 0.8:
-                    # Sayısal görünen ama çok unique → kategori/parça kodu
+                # Parça kodu sezgiseli: baştaki sıfır sinyali ("0012").
+                # Yüksek benzersizlik (unique_ratio) sinyal olarak KULLANILMAZ —
+                # sürekli ölçüm verisi doğası gereği yüksek benzersizliğe sahiptir.
+                if _looks_like_code(raw_values):
                     dtype = "categorical"
                     confidence = 0.6
                     values = np.array(
