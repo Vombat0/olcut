@@ -23,16 +23,8 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": [
-        "./src/*",
-        "./pages/*"
-      ]
-    },
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ]
+      "@/*": ["./components/*", "./app/*"]
+    }
   },
   "include": [
     "**/*.ts",

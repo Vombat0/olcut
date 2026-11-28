@@ -1,0 +1,29 @@
+{
+  "template_id": "normality_result",
+  "name_tr": "Normallik testi sonucu",
+  "name_en": "Normality test result",
+  "locales": ["tr", "en"],
+  "paragraphs": [
+    {
+      "id": "conclusion",
+      "variants": [
+        {
+          "condition": "{is_normal} == true",
+          "text_tr": "Veri normal dağılıma uygun ({p_degeri}); parametrik testlere güvenle devam edilebilir.",
+          "text_en": "Data is normally distributed ({p_degeri}); parametric tests can proceed with confidence."
+        },
+        {
+          "condition": "{is_normal} == false && {clt_applies} == true",
+          "text_tr": "Veride normallikten sapma var ({p_degeri}), ancak n={n} büyük olduğunda merkez limit teoremi bunu toler eder.",
+          "text_en": "Deviation from normality ({p_degeri}), but the central limit theorem tolerates it for n={n}."
+        },
+        {
+          "condition": "{is_normal} == false",
+          "text_tr": "Veri normal dağılım dışında ({p_degeri}); parametrik sonuçlar dikkatle yorumlanmalı.",
+          "text_en": "Data is not normally distributed ({p_degeri}); interpret parametric results with caution."
+        }
+      ],
+      "slots": ["is_normal", "p_degeri", "clt_applies", "n"]
+    }
+  ]
+}

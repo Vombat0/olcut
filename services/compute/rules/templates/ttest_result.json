@@ -1,0 +1,24 @@
+{
+  "template_id": "ttest_result",
+  "name_tr": "t-testi sonucu yorumu",
+  "name_en": "t-test result interpretation",
+  "locales": ["tr", "en"],
+  "paragraphs": [
+    {
+      "id": "conclusion",
+      "variants": [
+        {
+          "condition": "{anlamli} == true && {yon} == 'farkli'",
+          "text_tr": "{iki_grup} arasında {p_degeri} ile istatistiksel olarak anlamlı bir fark var ({yon}).",
+          "text_en": "There is a statistically significant difference between {iki_grup} ({p_degeri}), {yon}."
+        },
+        {
+          "condition": "{anlamli} == false",
+          "text_tr": "{iki_grup} arasında istatistiksel olarak anlamlı bir fark yok ({p_degeri}).",
+          "text_en": "There is no statistically significant difference between {iki_grup} ({p_degeri})."
+        }
+      ],
+      "slots": ["iki_grup", "p_degeri", "anlamli", "yon"]
+    }
+  ]
+}

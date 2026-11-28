@@ -1,0 +1,29 @@
+{
+  "template_id": "spc_stability",
+  "name_tr": "SPC süreç kararlılığı yorumu",
+  "name_en": "SPC process stability interpretation",
+  "locales": ["tr", "en"],
+  "paragraphs": [
+    {
+      "id": "conclusion",
+      "variants": [
+        {
+          "condition": "{karar} == 'STABLE_CAPABLE'",
+          "text_tr": "Süreç kararlı ve yeterli ({durum_tr}); üretime devam edilebilir.",
+          "text_en": "Process is stable and capable ({durum_tr}); production can continue."
+        },
+        {
+          "condition": "{karar} == 'STABLE_NOT_CAPABLE'",
+          "text_tr": "Süreç kararlı ama yetersiz ({durum_tr}); yeterlilik iyileştirilmesi gerekli.",
+          "text_en": "Process is stable but not capable ({durum_tr}); capability improvement needed."
+        },
+        {
+          "condition": "{karar} == 'UNSTABLE'",
+          "text_tr": "Süreç kararsız ({durum_tr}); özel neden araştırılmalı ve düzeltilmeli.",
+          "text_en": "Process is unstable ({durum_tr}); special causes must be investigated and corrected."
+        }
+      ],
+      "slots": ["karar", "durum_tr"]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "template_id": "capability_result",
+  "name_tr": "Süreç yeterliliği yorumu",
+  "name_en": "Process capability interpretation",
+  "locales": ["tr", "en"],
+  "paragraphs": [
+    {
+      "id": "conclusion",
+      "variants": [
+        {
+          "condition": "{cpk} >= 1.33 && {normal} == true",
+          "text_tr": "Cpk = {cpk:.2f} ({yorum}); süreç {durum}.",
+          "text_en": "Cpk = {cpk:.2f} ({yorum}); process is {durum}."
+        },
+        {
+          "condition": "{cpk} >= 1.33 && {normal} == false",
+          "text_tr": "Cpk = {cpk:.2f} ama veri normal değil ({p_degeri}); sonuç dikkatle yorumlanmalı.",
+          "text_en": "Cpk = {cpk:.2f} but data is not normal ({p_degeri}); interpret with caution."
+        },
+        {
+          "condition": "{cpk} < 1.33",
+          "text_tr": "Cpk = {cpk:.2f} ({yorum}); süreç hedefin altındadır, iyileştirme gerekli.",
+          "text_en": "Cpk = {cpk:.2f} ({yorum}); process is below target, improvement needed."
+        }
+      ],
+      "slots": ["cpk", "yorum", "normal", "p_degeri", "durum"]
+    }
+  ]
+}

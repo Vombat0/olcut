@@ -102,3 +102,7 @@ ISC
 - AIAG SPC Reference Manual, 2nd Edition
 - Montgomery, "Introduction to Statistical Quality Control"
 - ISO 7870-1, ISO 22514 serileri
+
+---
+
+**Kod yazmadan önce `CONSTRAINTS.md` dosyası okunmalı. Bir değişikliği geçirmek için onu zayıflatma.**

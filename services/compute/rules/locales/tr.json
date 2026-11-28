@@ -1,0 +1,60 @@
+{
+  "lang": "tr",
+  "number": {
+    "decimal_separator": ",",
+    "thousands_separator": ".",
+    "p_less_than": "p < 0,001",
+    "p_format": "p = {0}"
+  },
+  "boolean": {
+    "true": "var",
+    "false": "yok",
+    "yes": "evet",
+    "no": "hayır"
+  },
+  "effect_size": {
+    "small": "küçük",
+    "medium": "orta",
+    "large": "büyük",
+    "none": "etki yok"
+  },
+  "significance": {
+    "meaningful": "anlamlı",
+    "not_meaningful": "anlamlı değil",
+    "significant": "istatistiksel olarak anlamlı",
+    "not_significant": "istatistiksel olarak anlamlı değil"
+  },
+  "decision": {
+    "reject_null": "Sıfır hipotezi reddedilir",
+    "fail_to_reject_null": "Sıfır hipotezi reddedilemez",
+    "accept": "kabul edilir",
+    "reject": "reddedilir"
+  },
+  "assumption": {
+    "violated": "varsayım ihlali var",
+    "ok": "varsayım ihlali yok",
+    "normal": "normal",
+    "not_normal": "normal değil"
+  },
+  "capability": {
+    "capable": "yeterli",
+    "not_capable": "yetersiz",
+    "marginal": "marjinal",
+    "excellent": "iyi / üstün",
+    "stable": "kararlı",
+    "unstable": "kararsız"
+  },
+  "spc": {
+    "stable": "Süreç kararlı",
+    "unstable": "Süreç kararsız",
+    "violation": "ihlal",
+    "out_of_control": "kontrol dışında"
+  },
+  "messages": {
+    "no_data": "Veri yok.",
+    "insufficient_data": "Veri yetersiz.",
+    "check_passed": "Kontrol geçti.",
+    "check_failed": "Kontrol başarısız.",
+    "check_warned": "Kontrol uyarı verdi."
+  }
+}

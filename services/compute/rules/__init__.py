@@ -1,0 +1,1 @@
+"""Ölçüt — Kural Motoru paketi."""

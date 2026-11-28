@@ -1,0 +1,55 @@
+{
+  "template_id": "anova_result",
+  "name_tr": "ANOVA sonucu yorumu",
+  "name_en": "ANOVA result interpretation",
+  "locales": ["tr", "en"],
+  "paragraphs": [
+    {
+      "id": "conclusion",
+      "variants": [
+        {
+          "condition": "{anlamli} == true && {etki} == 'buyuk'",
+          "text_tr": "{gruplar} arasında {p_degeri} ile istatistiksel olarak anlamlı ve {etki_buyuklugu} boyutunda bir fark var.",
+          "text_en": "There is a statistically significant and {etki_buyuklugu} difference between {gruplar} ({p_degeri})."
+        },
+        {
+          "condition": "{anlamli} == true && {etki} == 'orta'",
+          "text_tr": "{gruplar} arasında {p_degeri} ile istatistiksel olarak anlamlı, orta büyüklükte bir fark var.",
+          "text_en": "There is a statistically significant, medium-sized difference between {gruplar} ({p_degeri})."
+        },
+        {
+          "condition": "{anlamli} == true && {etki} == 'kucuk'",
+          "text_tr": "{gruplar} arasında {p_degeri} ile istatistiksel olarak anlamlı ama {etki_buyuklugu} boyutunda bir fark var.",
+          "text_en": "There is a statistically significant but {etki_buyuklugu} difference between {gruplar} ({p_degeri})."
+        },
+        {
+          "condition": "{anlamli} == true",
+          "text_tr": "{gruplar} arasında {p_degeri} ile istatistiksel olarak anlamlı bir fark var.",
+          "text_en": "There is a statistically significant difference between {gruplar} ({p_degeri})."
+        },
+        {
+          "condition": "{anlamli} == false",
+          "text_tr": "{gruplar} arasında istatistiksel olarak anlamlı bir fark yok ({p_degeri}).",
+          "text_en": "There is no statistically significant difference between {gruplar} ({p_degeri})."
+        }
+      ],
+      "slots": ["gruplar", "p_degeri", "anlamli", "etki", "etki_buyuklugu"]
+    },
+    {
+      "id": "assumption_note",
+      "variants": [
+        {
+          "condition": "{varsayim_ihlali} == true",
+          "text_tr": "Bazı varsayım ihlalleri tespit edildi; sonuçları dikkatle yorumlayın.",
+          "text_en": "Some assumption violations were detected; interpret results with caution."
+        },
+        {
+          "condition": "{varsayim_ihlali} == false",
+          "text_tr": "Varsayım kontrolleri geçti; sonuçlar güvenilir.",
+          "text_en": "Assumption checks passed; results are reliable."
+        }
+      ],
+      "slots": ["varsayim_ihlali"]
+    }
+  ]
+}

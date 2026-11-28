@@ -1,0 +1,60 @@
+{
+  "lang": "en",
+  "number": {
+    "decimal_separator": ".",
+    "thousands_separator": ",",
+    "p_less_than": "p < 0.001",
+    "p_format": "p = {0}"
+  },
+  "boolean": {
+    "true": "yes",
+    "false": "no",
+    "yes": "yes",
+    "no": "no"
+  },
+  "effect_size": {
+    "small": "small",
+    "medium": "medium",
+    "large": "large",
+    "none": "no effect"
+  },
+  "significance": {
+    "meaningful": "significant",
+    "not_meaningful": "not significant",
+    "significant": "statistically significant",
+    "not_significant": "not statistically significant"
+  },
+  "decision": {
+    "reject_null": "Null hypothesis rejected",
+    "fail_to_reject_null": "Fail to reject null hypothesis",
+    "accept": "accepted",
+    "reject": "rejected"
+  },
+  "assumption": {
+    "violated": "assumption violated",
+    "ok": "assumption OK",
+    "normal": "normal",
+    "not_normal": "not normal"
+  },
+  "capability": {
+    "capable": "capable",
+    "not_capable": "not capable",
+    "marginal": "marginal",
+    "excellent": "excellent",
+    "stable": "stable",
+    "unstable": "unstable"
+  },
+  "spc": {
+    "stable": "Process stable",
+    "unstable": "Process unstable",
+    "violation": "violation",
+    "out_of_control": "out of control"
+  },
+  "messages": {
+    "no_data": "No data.",
+    "insufficient_data": "Insufficient data.",
+    "check_passed": "Check passed.",
+    "check_failed": "Check failed.",
+    "check_warned": "Check warned."
+  }
+}
