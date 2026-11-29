@@ -93,9 +93,9 @@
       "properties": {
         "status": {
           "type": "string",
-          "enum": ["ok", "caution", "risk"]
+          "enum": ["ok", "caution", "risk", "na"]
         },
-        "score": { "type": "number" },
+        "score": { "type": ["number", "null"] },
         "summary_tr": { "type": "string" }
       }
     },
