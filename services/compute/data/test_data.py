@@ -663,7 +663,69 @@ def test_turkish_measurement_column_end_to_end():
     )
     assert cap.stats is not None
     assert 9.5 < cap.stats["mean"] < 11.0
+    assert cap.missing_count == 0, f"Expected missing_count 0, got {cap.missing_count}"
 
 
+
+
+def test_missing_count_string_nan():
+    # "nan", "", "N/A", "-" içeren kolon -> missing_count doğru
+    # 5 valid + 4 missing -> parse_ratio > 0.5 -> numeric branch
+    df = pd.DataFrame({'x': ['10,5', '12,3', '9,9', '15,0', '20,0', 'nan', '', 'N/A', '-']})
+    ds = from_pandas_df(df, source_name='test_string_nan')
+    # 4 missing string values -> missing_count == 4
+    assert ds.columns[0].missing_count == 4, f'Expected 4, got {ds.columns[0].missing_count}'
+    # dtype should be numeric
+    assert ds.columns[0].dtype == 'numeric', f'Expected numeric, got {ds.columns[0].dtype}'
+
+def test_missing_count_numeric_na():
+    # Gerçek NaN içeren sayısal kolon
+    df = pd.DataFrame({'a': [1.0, np.nan, 3.0]})
+    ds = from_pandas_df(df, source_name='test_numeric_na')
+    assert ds.columns[0].missing_count == 1, f'Expected 1, got {ds.columns[0].missing_count}'
+
+def test_missing_count_mixed_turkish():
+    # "10,5", "nan", "12,3", "", "9,9" -> missing_count == 2, dtype numeric
+    df = pd.DataFrame({'x': ['10,5', 'nan', '12,3', '', '9,9']})
+    ds = from_pandas_df(df, source_name='test_mixed_turkish')
+    assert ds.columns[0].dtype == 'numeric', f'Expected numeric, got {ds.columns[0].dtype}'
+    assert ds.columns[0].missing_count == 2, f'Expected 2, got {ds.columns[0].missing_count}'
+
+def test_unique_count_excludes_missing():
+    # Tekrarlı + eksik değerli kolon - unique_count NaN'leri hariç tutmalı
+    df = pd.DataFrame({'a': [1, 1, np.nan, 2]})
+    ds = from_pandas_df(df, source_name='test_unique_excludes')
+    # finite values are 1 and 2 -> unique_count == 2
+    assert ds.columns[0].unique_count == 2, f'Expected 2, got {ds.columns[0].unique_count}'
+
+def test_missing_count_zero_when_complete():
+    # Eksiksiz kolon -> 0
+    df = pd.DataFrame({'a': [1, 2, 3]})
+    ds = from_pandas_df(df, source_name='test_complete')
+    assert ds.columns[0].missing_count == 0, f'Expected 0, got {ds.columns[0].missing_count}'
+
+# Also add missing_count == 0 check to test_turkish_measurement_column_end_to_end
+def test_turkish_measurement_column_end_to_end_with_missing_check():
+    """samples/olcumler_turkce.csv: cap_mm numeric olmalı, ortalama ~10.2, missing_count == 0"""
+    import os
+    sample_path = os.path.normpath(
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "..", "..", "..",
+            "samples", "olcumler_turkce.csv",
+        )
+    )
+    assert os.path.exists(sample_path), f"Örnek dosya yok: {sample_path}"
+
+    df, _info = read_file(sample_path)
+    ds = from_pandas_df(df, source_name="olcumler_turkce.csv")
+
+    cap = next(c for c in ds.columns if c.name == "cap_mm")
+    assert cap.dtype == "numeric", (
+        f"cap_mm '{cap.dtype}' olarak sınıflandırıldı, numeric olmalı"
+    )
+    assert cap.stats is not None
+    assert 9.5 < cap.stats["mean"] < 11.0
+    assert cap.missing_count == 0, f"Expected missing_count 0, got {cap.missing_count}"
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

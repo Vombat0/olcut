@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ölçüt — Arayüz Prototipi (v1)</title>
+<meta name="description" content="Ölçüt: web tabanlı SPC ve kalite analizi ürünü arayüz prototipi. Statik HTML, gömülü CSS, gerçekçi sahte veri.">
+<!--
+  ÖLÇÜT PROTOTİPİ — statik, tek dosya.
+  · Harici bağımlılık yok (font/CDN yoksun) → yavaş ağda bozulmaz.
+  · Tüm veriler sahte (Hat 3 / Kalınlık senaryosu).
+  · İstatistikler docs/spec/spc/control-charts.md formülleriyle hesaplandı:
+      CL  = 10,0180   MR̄ = 0,0864   σ_within = MR̄/1,128 = 0,0766
+      UCL = CL + 3σ   = 10,2479     LCL = 9,7881
+      UCL_MR = 3,267·MR̄ = 0,2824    (MR kartı kontrol altında → I limitleri geçerli)
+      Cp = 1,305 · Cpk = 1,227 · Pp = 0,747 · Ppk = 0,703 · PPM ≈ 133
+      İhlal: Nelson/WE Kural 1 — 12. nokta 10,38 mm > UCL 10,25 mm
+-->
+<style>
+/* ============ TOKENS (docs/design/tokens.json) ============ */
+:root{
+  --canvas:#F7F8FA; --surface:#FFFFFF; --raised:#FFFFFF; --sunken:#F1F3F7; --hover:#F1F3F7;
+  --active:#E8EBF1; --selected:#EEF1FF; --border:#E2E6EC; --border-strong:#CDD3DD;
+  --text:#161B22; --text-2:#4E5867; --text-3:#6B7685; --text-inv:#FFFFFF; --link:#3B4CC4;
+  --primary:#3B4CC4; --primary-hover:#323DA0; --primary-text:#FFFFFF;
+  --secondary-bg:#FFFFFF; --secondary-border:#CDD3DD; --secondary-text:#3A4351;
+  --danger:#B42318; --danger-bg:#FEF3F2; --danger-border:#FECDCA; --danger-fg:#B42318;
+  --warn:#B54708; --warn-bg:#FFFAEB; --warn-border:#FEDF89;
+  --ok:#047857; --ok-bg:#ECFDF5; --ok-border:#A7F3D0;
+  --info:#175CD3; --info-bg:#EFF8FF; --info-border:#B2DDFF;
+  --chart-surface:#FFFFFF; --chart-grid:#E8EDF5; --chart-axis:#6B7685; --chart-point:#3B4CC4;
+  --shadow-sm:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04);
+  --shadow-md:0 4px 8px -2px rgba(16,24,40,.10),0 2px 4px -2px rgba(16,24,40,.06);
+  --focus:0 0 0 3px rgba(79,99,224,.35);
+  --r-sm:4px; --r-md:6px; --r-lg:8px; --r-xl:12px;
+  --font:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --mono:'JetBrains Mono',SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;
+}
+html[data-theme="dark"]{
+  --canvas:#0E1116; --surface:#151A21; --raised:#1B212A; --sunken:#10151B; --hover:#1F2630;
+  --active:#262E39; --selected:#1E2740; --border:#262E39; --border-strong:#333C49;
+  --text:#E8ECF2; --text-2:#A9B2C0; --text-3:#7C8797; --text-inv:#0E1116; --link:#9FADFF;
+  --primary:#7486F5; --primary-hover:#9FADFF; --primary-text:#0E1116;
+  --secondary-bg:#1B212A; --secondary-border:#333C49; --secondary-text:#E8ECF2;
+  --danger:#F97066; --danger-bg:#2A0E0D; --danger-border:#7A271A; --danger-fg:#FDA29B;
+  --warn:#FEC84B; --warn-bg:#291A05; --warn-border:#7A4B0A;
+  --ok:#6CE9A6; --ok-bg:#04261C; --ok-border:#085D3E;
+  --info:#84CAFF; --info-bg:#062A41; --info-border:#0C4A6E;
+  --chart-surface:#151A21; --chart-grid:#222A34; --chart-axis:#7C8797; --chart-point:#7486F5;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.48); --shadow-md:0 4px 8px -2px rgba(0,0,0,.56);
+  --focus:0 0 0 3px rgba(159,173,255,.45);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:var(--font); background:var(--canvas); color:var(--text);
+  font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums lining-nums;
+}
+h1,h2,h3,h4{margin:0;font-weight:650;letter-spacing:-.01em}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:none;box-shadow:var(--focus);border-radius:var(--r-sm)}
+.num{text-align:right;font-variant-numeric:tabular-nums lining-nums}
+.mono{font-family:var(--mono);font-size:13px}
+.muted{color:var(--text-3)}
+.secondary-text{color:var(--text-2)}
+.strong{font-weight:600}
+.danger-text{color:var(--danger-fg)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ============ APP SHELL ============ */
+.app{display:flex;flex-direction:column;min-height:100vh}
+.topbar{
+  display:flex;align-items:center;gap:16px;height:56px;padding:0 20px;
+  background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:20;
+}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:-.02em}
+.brand-mark{width:24px;height:24px;border-radius:6px;background:var(--primary);display:grid;place-items:center}
+.brand-mark svg{display:block}
+.crumbs{display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:14px;min-width:0}
+.crumbs b{font-weight:600;color:var(--text)}
+.crumb-sep{color:var(--text-3)}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.cmd-hint{
+  display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--sunken);
+  border-radius:var(--r-md);padding:5px 10px;color:var(--text-3);font-size:13px;min-width:210px;
+}
+.kbd{font-family:var(--mono);font-size:11px;background:var(--surface);border:1px solid var(--border-strong);
+  border-radius:var(--r-sm);padding:1px 5px;color:var(--text-2)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;
+  background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-border)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+
+.shell{display:flex;flex:1;min-height:0}
+.rail{
+  width:76px;flex:0 0 76px;background:var(--surface);border-right:1px solid var(--border);
+  padding:12px 8px;display:flex;flex-direction:column;gap:4px;
+}
+.rail-btn{
+  display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;border:0;border-radius:var(--r-lg);
+  background:transparent;color:var(--text-2);cursor:pointer;font-size:11.5px;font-weight:500;position:relative;
+  transition:background .14s cubic-bezier(.2,0,0,1),color .14s cubic-bezier(.2,0,0,1);
+}
+.rail-btn:hover{background:var(--hover);color:var(--text)}
+.rail-btn.active{background:var(--selected);color:var(--primary);font-weight:600}
+.rail-btn.active::before{content:"";position:absolute;left:-8px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--primary)}
+.rail-btn svg{display:block}
+.rail-spacer{flex:1}
+
+.content{flex:1;min-width:0;padding:22px 26px 40px}
+.screen{display:none;max-width:1240px;margin:0 auto}
+.screen.active{display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.page-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:18px}
+.page-head h1{font-size:24px;line-height:1.3}
+.page-head p{color:var(--text-2);font-size:14px;margin-top:4px}
+.page-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+
+/* ============ BUTONLAR ============ */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;
+  border-radius:var(--r-md);border:1px solid transparent;background:var(--secondary-bg);
+  border-color:var(--secondary-border);color:var(--secondary-text);font-size:14px;font-weight:600;cursor:pointer;
+  transition:background .14s cubic-bezier(.2,0,0,1),border-color .14s cubic-bezier(.2,0,0,1),color .14s;
+  white-space:nowrap;
+}
+.btn:hover{background:var(--hover)}
+.btn:active{background:var(--active)}
+.btn-primary{background:var(--primary);border-color:var(--primary);color:var(--primary-text)}
+.btn-primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+.btn-ghost:hover{background:var(--hover);color:var(--text)}
+.btn-danger{color:var(--danger-fg);border-color:var(--danger-border);background:var(--danger-bg)}
+.btn-sm{height:30px;padding:0 10px;font-size:13px}
+.btn-icon{width:34px;padding:0}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+/* ============ KART / YAPI ============ */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);box-shadow:var(--shadow-sm)}
+.card-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--border)}
+.card-head h2{font-size:15px;font-weight:650}
+.card-head .sub{font-size:12.5px;color:var(--text-3);margin-top:2px}
+.card-head .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.card-body{padding:16px 18px}
+.grid-2{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px}
+.grid-2-even{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:1080px){.grid-2,.grid-2-even{grid-template-columns:1fr}}
+
+/* ============ GÜVEN KARTI ============ */
+.trust{border:1px solid var(--warn-border);border-left:4px solid var(--warn);background:var(--warn-bg);border-radius:var(--r-xl);padding:16px 18px}
+.trust.ok{border-color:var(--ok-border);border-left-color:var(--ok);background:var(--ok-bg)}
+.trust.risk{border-color:var(--danger-border);border-left-color:var(--danger);background:var(--danger-bg)}
+.trust-top{display:flex;align-items:center;gap:10px}
+.trust-icon{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--warn);color:#fff;flex:0 0 26px}
+.trust.ok .trust-icon{background:var(--ok)}
+.trust.risk .trust-icon{background:var(--danger)}
+.trust-state{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--warn)}
+.trust.ok .trust-state{color:var(--ok)}
+.trust.risk .trust-state{color:var(--danger-fg)}
+.trust h2{font-size:17px;margin-top:1px;color:var(--text)}
+.trust ul{margin:12px 0 0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.trust li{display:flex;gap:9px;font-size:14px;color:var(--text);line-height:1.45}
+.trust li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn);flex:0 0 6px;margin-top:7px}
+.trust.ok li::before{background:var(--ok)}
+.trust.risk li::before{background:var(--danger)}
+.trust-fix{margin-top:14px;padding-top:12px;border-top:1px dashed var(--warn-border);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.trust-fix .label{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--warn)}
+.trust-fix p{font-size:14px;color:var(--text)}
+
+/* ============ ROZET / ETİKET ============ */
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--border);background:var(--sunken);color:var(--text-2);white-space:nowrap}
+.badge-ok{background:var(--ok-bg);border-color:var(--ok-border);color:var(--ok)}
+.badge-warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn)}
+.badge-danger{background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger-fg)}
+.badge-info{background:var(--info-bg);border-color:var(--info-border);color:var(--info)}
+.badge-ref{background:var(--sunken);border-color:var(--border-strong);color:var(--text-3);font-style:normal}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:var(--r-sm);background:var(--sunken);color:var(--text-2)}
+.chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;border:1px solid var(--border);
+  border-radius:999px;background:var(--surface);font-size:13px;color:var(--text)}
+.chip b{font-weight:600}
+.chip .x{color:var(--text-3);cursor:pointer}
+
+/* ============ GİRDİLER ============ */
+.input,.select{
+  height:36px;border:1px solid var(--border-strong);background:var(--surface);border-radius:var(--r-md);
+  padding:0 11px;font-size:14px;width:100%;
+}
+.input::placeholder{color:var(--text-3)}
+.input:hover,.select:hover{border-color:var(--text-3)}
+.input:focus,.select:focus{border-color:var(--primary);box-shadow:var(--focus);outline:none}
+.input.num-input{text-align:right;font-variant-numeric:tabular-nums}
+.search{position:relative;flex:1;min-width:220px}
+.search svg{position:absolute;left:10px;top:10px;color:var(--text-3)}
+.search .input{padding-left:32px}
+
+/* ============ TABLO ============ */
+.table-wrap{overflow:auto;max-height:430px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+thead th{
+  position:sticky;top:0;z-index:2;background:var(--sunken);text-align:left;font-size:12px;font-weight:650;
+  color:var(--text-2);padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap;
+}
+thead th.num{text-align:right}
+tbody td{padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody tr:hover{background:var(--hover)}
+tbody tr.row-violation{background:var(--danger-bg)}
+tbody tr.row-violation:hover{background:color-mix(in srgb,var(--danger-bg) 70%, var(--danger) 8%)}
+th.col-type{font-size:11px;color:var(--text-3);font-weight:500}
+.table-foot{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--border);font-size:13px;color:var(--text-2)}
+
+/* ============ VARSAYIM SATIRLARI ============ */
+.assumptions{display:flex;flex-direction:column}
+.assumption{display:flex;align-items:flex-start;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border)}
+.assumption:last-child{border-bottom:0}
+.assumption-icon{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:0 0 22px;font-size:12px;font-weight:700;color:#fff;margin-top:1px}
+.assumption.pass .assumption-icon{background:var(--ok)}
+.assumption.warn .assumption-icon{background:var(--warn)}
+.assumption.fail .assumption-icon{background:var(--danger)}
+.assumption-body{flex:1;min-width:0}
+.assumption-title{font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.assumption-title .test{font-weight:500;color:var(--text-3);font-size:12.5px}
+.assumption-evidence{font-size:13.5px;color:var(--text-2);margin-top:3px}
+.assumption-evidence b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.assumption-fix{font-size:13.5px;color:var(--text-2);margin-top:5px;display:flex;gap:7px;align-items:flex-start}
+.assumption-fix::before{content:"→";color:var(--text-3);flex:0 0 auto}
+.assumption-state{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.assumption.pass .assumption-state{background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-border)}
+.assumption.warn .assumption-state{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-border)}
+.assumption.fail .assumption-state{background:var(--danger-bg);color:var(--danger-fg);border:1px solid var(--danger-border)}
+
+/* ============ METRİK / ANAHTAR-DEĞER ============ */
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metric{border:1px solid var(--border);border-radius:var(--r-lg);padding:12px 14px;background:var(--surface)}
+.metric .label{font-size:12px;color:var(--text-3);display:flex;align-items:center;gap:6px}
+.metric .value{font-size:26px;font-weight:650;letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums}
+.metric .foot{font-size:12px;color:var(--text-3);margin-top:2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;font-size:13.5px}
+.kv dt{color:var(--text-2)}
+.kv dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.kv dd .unit{font-weight:500;color:var(--text-3);margin-left:3px}
+
+/* ============ GRAFİK ============ */
+.chart-holder{background:var(--chart-surface);border-radius:var(--r-lg);padding:8px 4px 2px}
+.chart-holder svg{display:block;width:100%;height:auto}
+.gridline{stroke:var(--chart-grid);stroke-width:1}
+.axis-label{font-size:11px;fill:var(--chart-axis);font-family:var(--font)}
+.axis-title{font-size:12px;fill:var(--text-2);font-weight:600;font-family:var(--font)}
+.series-line{fill:none;stroke:var(--chart-point);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.data-point{fill:var(--chart-point);stroke:var(--chart-surface);stroke-width:1.5}
+.violation-point{fill:var(--danger-fg);stroke:var(--chart-surface);stroke-width:2}
+.limit-line{stroke:var(--danger-fg);stroke-width:1.4}
+.cl-line{stroke:var(--text-2);stroke-width:1.2}
+.spec-line{stroke:var(--chart-axis);stroke-width:1.1;stroke-dasharray:5 4}
+.limit-label{font-size:11px;font-weight:700;font-family:var(--font)}
+.limit-label.danger{fill:var(--danger-fg)}
+.limit-label.slate{fill:var(--text-2)}
+.limit-label.spec{fill:var(--chart-axis);font-weight:500}
+.band{fill:var(--chart-grid);opacity:.55}
+.band-inner{fill:var(--chart-grid);opacity:.55}
+.violation-badge-bg{fill:var(--danger)}
+.violation-badge-tx{fill:var(--text-inv);font-size:11px;font-weight:700;font-family:var(--font)}
+.anno{font-size:12px;font-weight:700;fill:var(--danger-fg);font-family:var(--font)}
+.hist-bar{fill:var(--primary);opacity:.22}
+.hist-bar-out{fill:var(--danger-fg);opacity:.45}
+.chart-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--text-2);padding:8px 10px 4px}
+.chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.swatch{width:16px;height:0;border-top-width:2px;border-top-style:solid;display:inline-block}
+.mini .axis-label,.mini .axis-title{display:none}
+.mini .limit-label{font-size:10px}
+
+/* ============ ANALİZ SEÇİCİ ============ */
+.picker{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media (max-width:980px){.picker{grid-template-columns:1fr}}
+.picker-list{max-height:560px;overflow:auto;padding:6px}
+.group-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);padding:14px 12px 6px}
+.analysis-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-md);cursor:pointer;border:1px solid transparent}
+.analysis-item:hover{background:var(--hover)}
+.analysis-item.selected{background:var(--selected);border-color:var(--border-strong)}
+.analysis-item.disabled{opacity:.55;cursor:not-allowed}
+.analysis-item .name{font-size:14px;font-weight:600}
+.analysis-item .desc{font-size:12.5px;color:var(--text-3)}
+.analysis-item .shortcut{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--text-3)}
+.guide-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 16px}
+.guide-card{border:1px solid var(--border);border-radius:var(--r-lg);padding:12px;background:var(--surface);cursor:pointer}
+.guide-card:hover{border-color:var(--primary);background:var(--selected)}
+.guide-card .q{font-size:14px;font-weight:600}
+.guide-card .a{font-size:12.5px;color:var(--text-3);margin-top:3px}
+
+/* ============ YAPILANDIRMA ============ */
+.form-row{margin-bottom:16px}
+.form-row label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.form-row .help{font-size:12.5px;color:var(--text-3);margin-top:5px}
+.field-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.switch{display:flex;align-items:center;gap:9px;font-size:14px}
+.switch .track{width:38px;height:22px;border-radius:999px;background:var(--border-strong);position:relative;flex:0 0 38px}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .14s}
+.switch.on .track{background:var(--primary)}
+.switch.on .track::after{left:18px}
+.preview-note{font-size:13px;color:var(--text-2);display:flex;gap:8px;align-items:center}
+
+/* ============ PANO ============ */
+.pano-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media (max-width:1080px){.pano-grid{grid-template-columns:1fr}}
+.decision{border:1px solid var(--warn-border);border-left:4px solid var(--warn);background:var(--warn-bg);border-radius:var(--r-xl);padding:16px 18px}
+.decision .state{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--warn)}
+.decision h2{font-size:19px;margin-top:2px}
+.decision p{color:var(--text-2);font-size:14px;margin-top:6px}
+.decision .actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+
+/* ============ RAPOR ============ */
+.report-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px}
+@media (max-width:980px){.report-grid{grid-template-columns:1fr}}
+.section-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);margin-bottom:8px;background:var(--surface)}
+.section-item .idx{width:22px;height:22px;border-radius:var(--r-sm);background:var(--sunken);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--text-2)}
+.section-item .name{font-size:13.5px;font-weight:500}
+.section-item .grip{margin-left:auto;color:var(--text-3);cursor:grab}
+.paper{background:#fff;border:1px solid var(--border);border-radius:var(--r-lg);padding:28px 32px;box-shadow:var(--shadow-sm)}
+@media (prefers-color-scheme:dark){html[data-theme="dark"] .paper{background:var(--surface)}}
+.paper h3{font-size:18px}
+.paper .paper-sub{font-size:13px;color:var(--text-3);margin-top:2px}
+.paper hr{border:0;border-top:1px solid var(--border);margin:16px 0}
+
+/* ============ BOŞ DURUM / İSKELET / TOAST ============ */
+.empty{display:grid;place-items:center;text-align:center;padding:56px 20px;gap:10px}
+.empty h3{font-size:17px}
+.empty p{color:var(--text-2);font-size:14px;max-width:380px}
+.skeleton{background:var(--sunken);border-radius:var(--r-sm);height:12px;animation:pulse 1.5s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.skeleton{animation:none}}
+.toast{position:fixed;right:20px;bottom:20px;background:var(--raised);border:1px solid var(--border);
+  border-radius:var(--r-lg);box-shadow:var(--shadow-md);padding:12px 14px;display:flex;gap:10px;align-items:center;
+  font-size:14px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .14s,transform .14s;z-index:60}
+.toast.show{opacity:1;transform:none;pointer-events:auto}
+
+.statusbar{display:flex;align-items:center;gap:16px;height:34px;padding:0 20px;background:var(--surface);
+  border-top:1px solid var(--border);font-size:12px;color:var(--text-3)}
+.statusbar .right{margin-left:auto;display:flex;gap:16px}
+.footnote{font-size:12px;color:var(--text-3);margin-top:14px;line-height:1.5}
+.legend-inline{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-3);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ================= ÜST ÇUBUK ================= -->
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 16 16"><rect x="1" y="9" width="3" height="5" rx="1" fill="#fff" opacity=".9"/><rect x="6.5" y="5" width="3" height="9" rx="1" fill="#fff"/><rect x="12" y="1" width="3" height="13" rx="1" fill="#fff" opacity=".9"/></svg>
+    </span>
+    Ölçüt
+  </div>
+  <nav class="crumbs" aria-label="Konum">
+    <span>Hat 3 — Kalınlık</span><span class="crumb-sep">›</span><b id="crumbCurrent">Veri</b>
+  </nav>
+  <div class="topbar-right">
+    <button class="cmd-hint" type="button" onclick="toast('Komut paleti prototipte devre dışı.')">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+      Analiz ara… <span class="kbd">Ctrl K</span>
+    </button>
+    <button class="btn btn-icon" id="themeBtn" type="button" aria-label="Temayı değiştir" onclick="toggleTheme()">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="3.2"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.1 3.1l1.4 1.4M11.5 11.5l1.4 1.4M12.9 3.1l-1.4 1.4M4.5 11.5l-1.4 1.4"/></svg>
+    </button>
+    <span class="pill"><span class="dot"></span> Hazır</span>
+  </div>
+</header>
+
+<div class="shell">
+  <!-- ================= SOL RAY ================= -->
+  <nav class="rail" aria-label="Ana gezinme">
+    <button class="rail-btn active" data-screen="veri" onclick="show('veri')">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="M2.5 7h13M7 7v8"/></svg>
+      Veri
+    </button>
+    <button class="rail-btn" data-screen="analiz" onclick="show('analiz')">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 14V8M7 14V4M11 14V10M15 14V6"/></svg>
+      Analiz
+    </button>
+    <button class="rail-btn" data-screen="pano" onclick="show('pano')">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="6" height="6" rx="1.5"/><rect x="9.5" y="2.5" width="6" height="4" rx="1.5"/><rect x="2.5" y="9.5" width="6" height="6" rx="1.5"/><rect x="9.5" y="7.5" width="6" height="8" rx="1.5"/></svg>
+      Panosu
+    </button>
+    <button class="rail-btn" data-screen="rapor" onclick="show('rapor')">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2.5h6l4 4v9H4z"/><path d="M10 2.5v4h4M6.5 10h5M6.5 12.5h5"/></svg>
+      Rapor
+    </button>
+    <div class="rail-spacer"></div>
+    <button class="rail-btn" onclick="toast('Yardım: Ctrl+K komut paleti, Ctrl+Enter analizi çalıştırır, ? kısayollar.')">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="6.5"/><path d="M7 7a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1v.4"/><circle cx="9" cy="12.6" r=".8" fill="currentColor" stroke="none"/></svg>
+      Yardım
+    </button>
+  </nav>
+
+  <main class="content">
+
+  <!-- ============================================================
+       EKRAN 1 — VERİ (WORKSHEET)
+       ============================================================ -->
+  <section class="screen active" id="screen-veri">
+    <div class="page-head">
+      <div>
+        <h1>Veri</h1>
+        <p>Yüklenen veri setini kontrol et, kolon rollerini doğrula, analize hazırla.</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn" onclick="toast('CSV içe aktarma prototipte devre dışı.')">CSV yükle</button>
+        <button class="btn btn-primary" onclick="show('analiz')">Analiz seç <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-body" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div class="search" style="max-width:320px">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+          <input class="input" id="quickFilter" type="search" placeholder="Hızlı filtre (sıra, parti, makine)" aria-label="Hızlı filtre" oninput="filterRows(this.value)">
+        </div>
+        <span class="chip"><b>Kalınlık (mm)</b><span class="tag">Sayısal</span></span>
+        <span class="chip"><b>Parti</b><span class="tag">Metin</span></span>
+        <span class="chip"><b>Makine</b><span class="tag">Metin</span></span>
+        <span class="chip"><b>Zaman</b><span class="tag">Tarih</span></span>
+        <span class="chip"><b>Uygun mu</b><span class="tag">Mantıksal</span></span>
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <span class="badge" id="rowCount">15 satır × 6 sütun</span>
+          <button class="btn btn-sm" onclick="toast('Sütun tipi düzenleyici prototipte devre dışı.')">Sütun tiplerini düzenle</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Veri tablosu</h2>
+          <div class="sub">Kaynak: <span class="mono">hat3-kalinlik.csv</span> · 28.11.2026 15:02</div>
+        </div>
+        <div class="right"><span class="badge badge-info">1 sayısal kolon analiz için hazır</span></div>
+      </div>
+      <div class="table-wrap">
+        <table id="dataTable">
+          <caption class="sr-only">Yüklenen ölçüm verileri: sıra, zaman, parti, makine, kalınlık ve uygunluk</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="num">Sıra</th>
+              <th scope="col">Zaman <span class="col-type">tarih</span></th>
+              <th scope="col">Parti <span class="col-type">metin</span></th>
+              <th scope="col">Makine <span class="col-type">metin</span></th>
+              <th scope="col" class="num">Kalınlık (mm) <span class="col-type">sayısal</span></th>
+              <th scope="col" class="num">Uygun mu <span class="col-type">mantıksal</span></th>
+            </tr>
+          </thead>
+          <tbody id="dataBody">
+            <tr><td class="num">1</td><td class="mono">28.11.2026 08:00</td><td><span class="tag">A</span></td><td>M-01</td><td class="num strong">10,00</td><td class="num">✓</td></tr>
+            <tr><td class="num">2</td><td class="mono">28.11.2026 08:30</td><td><span class="tag">A</span></td><td>M-01</td><td class="num strong">9,98</td><td class="num">✓</td></tr>
+            <tr><td class="num">3</td><td class="mono">28.11.2026 09:00</td><td><span class="tag">A</span></td><td>M-02</td><td class="num strong">9,95</td><td class="num">✓</td></tr>
+            <tr><td class="num">4</td><td class="mono">28.11.2026 09:30</td><td><span class="tag">A</span></td><td>M-02</td><td class="num strong">9,88</td><td class="num">✓</td></tr>
+            <tr><td class="num">5</td><td class="mono">28.11.2026 10:00</td><td><span class="tag">A</span></td><td>M-01</td><td class="num strong">9,82</td><td class="num">✓</td></tr>
+            <tr><td class="num">6</td><td class="mono">28.11.2026 10:30</td><td><span class="tag">B</span></td><td>M-01</td><td class="num strong">9,89</td><td class="num">✓</td></tr>
+            <tr><td class="num">7</td><td class="mono">28.11.2026 11:00</td><td><span class="tag">B</span></td><td>M-02</td><td class="num strong">9,95</td><td class="num">✓</td></tr>
+            <tr><td class="num">8</td><td class="mono">28.11.2026 11:30</td><td><span class="tag">B</span></td><td>M-02</td><td class="num strong">10,03</td><td class="num">✓</td></tr>
+            <tr><td class="num">9</td><td class="mono">28.11.2026 12:00</td><td><span class="tag">B</span></td><td>M-01</td><td class="num strong">9,99</td><td class="num">✓</td></tr>
+            <tr><td class="num">10</td><td class="mono">28.11.2026 12:30</td><td><span class="tag">B</span></td><td>M-01</td><td class="num strong">10,06</td><td class="num">✓</td></tr>
+            <tr><td class="num">11</td><td class="mono">28.11.2026 13:00</td><td><span class="tag">B</span></td><td>M-02</td><td class="num strong">10,14</td><td class="num">✓</td></tr>
+            <tr class="row-violation"><td class="num">12</td><td class="mono">28.11.2026 13:30</td><td><span class="tag">B</span></td><td>M-02</td><td class="num strong">10,38</td><td class="num danger-text">✕</td></tr>
+            <tr><td class="num">13</td><td class="mono">28.11.2026 14:00</td><td><span class="tag">B</span></td><td>M-01</td><td class="num strong">10,12</td><td class="num">✓</td></tr>
+            <tr><td class="num">14</td><td class="mono">28.11.2026 14:30</td><td><span class="tag">B</span></td><td>M-02</td><td class="num strong">10,09</td><td class="num">✓</td></tr>
+            <tr><td class="num">15</td><td class="mono">28.11.2026 15:00</td><td><span class="tag">B</span></td><td>M-01</td><td class="num strong">9,99</td><td class="num">✓</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-foot">
+        <span>1–15 / 15 satır</span><span class="muted">·</span><span>6 sütun</span>
+        <span class="muted">·</span><span>1 satır tolerans dışında (12. satır)</span>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button class="btn btn-sm" onclick="toast('Filtre uygulandı: 15 satır.')">Filtrele</button>
+          <button class="btn btn-sm btn-ghost" onclick="document.getElementById('quickFilter').value='';filterRows('')">Filtreyi temizle</button>
+        </div>
+      </div>
+    </div>
+    <p class="footnote">Tolerans sınırları: <b>9,70–10,30 mm</b> (LSL/USL). “Uygun mu” kolonu tolerans kontrolünü gösterir; <b>12. satır</b> üst tolerans sınırının dışında (10,38 mm).</p>
+  </section>
+
+  <!-- ============================================================
+       EKRAN 2 — ANALİZ SEÇİMİ
+       ============================================================ -->
+  <section class="screen" id="screen-analiz">
+    <div class="page-head">
+      <div>
+        <h1>Analiz seç</h1>
+        <p>Ne yapmak istiyorsun? Arama yap ya da bir kategori seç — üç tıkta sonuca ulaş.</p>
+      </div>
+      <div class="page-actions">
+        <span class="badge badge-info">7 sonuç</span>
+        <button class="btn btn-ghost" onclick="show('veri')">Geri</button>
+      </div>
+    </div>
+
+    <div class="picker">
+      <div class="card">
+        <div class="card-body" style="padding-bottom:6px">
+          <div class="search">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+            <input class="input" id="analysisSearch" type="search" placeholder="Analiz ara: “süreç kararlı mı”, “tolerans”, “normallik”…" aria-label="Analiz ara" oninput="filterAnalyses(this.value)">
+          </div>
+        </div>
+        <div class="picker-list" id="analysisList">
+          <div class="group-label">Süreç kontrolü</div>
+          <div class="analysis-item selected" data-name="i-mr kontrol kartı bireysel değerler hareketli aralık süreç kararlı mı" onclick="selectAnalysis(this,'I-MR kontrol kartı')">
+            <div><div class="name">I-MR kontrol kartı</div><div class="desc">Tek tek ölçülen değerler · alt grup yok (n = 1)</div></div><span class="shortcut">⌘1</span>
+          </div>
+          <div class="analysis-item" data-name="x-bar-r kontrol kartı alt grup ortalama aralık" onclick="selectAnalysis(this,'X̄-R kontrol kartı')">
+            <div><div class="name">X̄-R kontrol kartı</div><div class="desc">Alt grup ortalaması ve aralığı · n = 2–10</div></div><span class="shortcut">⌘2</span>
+          </div>
+          <div class="analysis-item" data-name="x-bar-s kontrol kartı alt grup ortalama standart sapma" onclick="selectAnalysis(this,'X̄-S kontrol kartı')">
+            <div><div class="name">X̄-S kontrol kartı</div><div class="desc">Alt grup ortalaması ve standart sapması · n > 10</div></div><span class="shortcut">⌘3</span>
+          </div>
+          <div class="analysis-item" data-name="p np c u nitelik kusur sayısı oranı kontrol kartı" onclick="selectAnalysis(this,'P / NP / C / U kontrol kartları')">
+            <div><div class="name">P / NP / C / U kontrol kartları</div><div class="desc">Sayımla ölçülen (nitelik) süreçler</div></div><span class="shortcut">⌘4</span>
+          </div>
+          <div class="analysis-item" data-name="koşu grafiği trend medyan" onclick="selectAnalysis(this,'Koşu grafiği')">
+            <div><div class="name">Koşu grafiği</div><div class="desc">Medyan çevresindeki koşu sayısı ve trend</div></div><span class="shortcut">⌘5</span>
+          </div>
+
+          <div class="group-label">Süreç yeterliliği</div>
+          <div class="analysis-item" data-name="süreç yeterliliği capability cp cpk pp ppk tolerans" onclick="selectAnalysis(this,'Süreç yeterliliği (Cp / Cpk)')">
+            <div><div class="name">Cp / Cpk / Pp / Ppk</div><div class="desc">Tolerans bandına uyum · normallik ön kontrolü ile</div></div><span class="shortcut">⌘6</span>
+          </div>
+          <div class="analysis-item" data-name="normallik testi dağılım uyumu" onclick="selectAnalysis(this,'Normallik kontrolü')">
+            <div><div class="name">Normallik kontrolü</div><div class="desc">Dağılım uyumu ve dönüşüm önerisi</div></div><span class="shortcut">⌘7</span>
+          </div>
+
+          <div class="group-label">Dağılım ve ilişki</div>
+          <div class="analysis-item" data-name="histogram kutu grafiği boxplot pareto dağılım" onclick="selectAnalysis(this,'Histogram')">
+            <div><div class="name">Histogram · Kutu grafiği · Pareto</div><div class="desc">Dağılım biçimi ve kusur dağılımı</div></div><span class="shortcut">⌘8</span>
+          </div>
+          <div class="analysis-item" data-name="saçılım korelasyon regresyon ilişki" onclick="selectAnalysis(this,'Saçılım grafiği')">
+            <div><div class="name">Saçılım · Korelasyon · Regresyon</div><div class="desc">İki değişken arasındaki ilişki</div></div><span class="shortcut">⌘9</span>
+          </div>
+          <div class="analysis-item disabled" title="En az 20 gözlem gerekiyor; 15 var" onclick="toast('Bu analiz için en az 20 gözlem gerekiyor; veri setinde 15 ölçüm var.')">
+            <div><div class="name">Çoklu alt gruplu X̄-S</div><div class="desc">En az 20 gözlem gerekiyor (15 var)</div></div><span class="shortcut">—</span>
+          </div>
+
+          <div class="group-label">Raporlama</div>
+          <div class="analysis-item" data-name="tanı raporu rapor" onclick="selectAnalysis(this,'Tanı Raporu')">
+            <div><div class="name">Tanı Raporu</div><div class="desc">Sonuçları belgeye dönüştür</div></div><span class="shortcut">⌘0</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card">
+          <div class="card-head"><h2>Ne yapmak istiyorsun?</h2></div>
+          <div class="guide-grid">
+            <div class="guide-card" onclick="show('sonuc')"><div class="q">Sürecim kararlı mı?</div><div class="a">I-MR kontrol kartı + Güven Kartı</div></div>
+            <div class="guide-card" onclick="show('sonuc')"><div class="q">Toleransı karşılıyor mu?</div><div class="a">Süreç yeterliliği (Cp / Cpk)</div></div>
+            <div class="guide-card" onclick="toast('Pareto analizi prototipte devre dışı.')"><div class="q">Hangi kusur baskın?</div><div class="a">Pareto grafiği</div></div>
+            <div class="guide-card" onclick="toast('Korelasyon analizi prototipte devre dışı.')"><div class="q">İki değişken ilişkili mi?</div><div class="a">Saçılım ve korelasyon</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Son kullanılanlar</h2><div class="right"><span class="badge">2</span></div></div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+            <button class="btn" style="justify-content:space-between" onclick="show('sonuc')"><span>I-MR kontrol kartı</span><span class="muted" style="font-weight:400;font-size:12.5px">2 dk önce</span></button>
+            <button class="btn" style="justify-content:space-between" onclick="toast('Yeterlilik analizi prototipte devre dışı.')"><span>Süreç yeterliliği</span><span class="muted" style="font-weight:400;font-size:12.5px">dün</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       EKRAN 3 — ANALİZ YAPILANDIRMA
+       ============================================================ -->
+  <section class="screen" id="screen-yapilandirma">
+    <div class="page-head">
+      <div>
+        <h1>I-MR kontrol kartı — yapılandırma</h1>
+        <p>Rol ataması, parametreler ve canlı önizleme. Çalıştırmadan önce sonucu gör.</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn" onclick="show('analiz')">Geri</button>
+        <button class="btn btn-primary" onclick="show('sonuc')">Çalıştır <span class="kbd" style="background:transparent;border-color:rgba(255,255,255,.35);color:inherit">Ctrl+Enter</span></button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h2>Rol ataması</h2></div>
+        <div class="card-body">
+          <div class="form-row">
+            <label for="resp">Yanıt (ölçüm)</label>
+            <select class="select" id="resp"><option>Kalınlık (mm) — sayısal</option><option>Zaman — tarih</option></select>
+            <div class="help">Analizde incelenecek sayısal kolon.</div>
+          </div>
+          <div class="form-row">
+            <label for="order">Sıralama</label>
+            <select class="select" id="order"><option>Zaman (artan)</option><option>Parti, sıra</option></select>
+            <div class="help">Kontrol kartı için ölçümlerin zaman sırasına göre dizilmesi zorunludur.</div>
+          </div>
+          <div class="form-row">
+            <label>Alt grup</label>
+            <div style="display:flex;align-items:center;gap:10px">
+              <input class="input num-input" style="width:90px" value="1" aria-label="Alt grup boyutu">
+              <span class="muted" style="font-size:13px">n = 1 → I-MR kartı seçildi</span>
+            </div>
+          </div>
+
+          <div class="form-row" style="border-top:1px solid var(--border);padding-top:16px">
+            <label>Seçenekler</label>
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="switch on" id="swRules"><span class="track"></span><span>Kontrol kuralları: Nelson / Western Electric 1–8</span></div>
+              <div class="switch on" id="swAssump"><span class="track"></span><span>Varsayım kontrolü (Güven Kartı)</span></div>
+              <div class="switch" id="swStage"><span class="track"></span><span>Aşama (stage) tanımı</span></div>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label for="lsl">Tolerans sınırları (yeterlilik hesabı için)</label>
+            <div class="field-2">
+              <div><input class="input num-input" id="lsl" value="9,70"><div class="help">Alt tolerans sınırı (mm)</div></div>
+              <div><input class="input num-input" id="usl" value="10,30"><div class="help">Üst tolerans sınırı (mm)</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Canlı önizleme</h2><div class="right"><span class="badge badge-info">Önizleme</span></div></div>
+        <div class="card-body">
+          <div class="chart-holder mini" id="miniPreview"></div>
+          <dl class="kv" style="margin-top:12px">
+            <dt>Merkez çizgisi</dt><dd>10,02 <span class="unit">mm</span></dd>
+            <dt>Üst kontrol sınırı</dt><dd>10,25 <span class="unit">mm</span></dd>
+            <dt>Alt kontrol sınırı</dt><dd>9,79 <span class="unit">mm</span></dd>
+            <dt>Tahmini σ (alt grup içi)</dt><dd>0,077 <span class="unit">mm</span></dd>
+          </dl>
+          <div class="preview-note" style="margin-top:12px">
+            <span class="badge badge-warn">1 olası ihlal</span><span>12. nokta üst kontrol sınırını aşıyor.</span>
+          </div>
+          <button class="btn" style="margin-top:14px;width:100%" onclick="show('sonuc')">Tam ekrana geç →</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       EKRAN 4 — SONUÇ
+       ============================================================ -->
+  <section class="screen" id="screen-sonuc">
+    <div class="page-head">
+      <div>
+        <h1>I-MR kontrol kartı — Kalınlık (mm)</h1>
+        <p>Hat 3 · 15 bireysel ölçüm · alt grup n = 1 · kurallar Nelson / Western Electric 1–8</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn" onclick="toast('Analiz aynı ayarlarla yeniden çalıştırılıyor…')">Yeniden çalıştır</button>
+        <button class="btn btn-primary" onclick="toast('Sonuç Tanı Raporu\'na eklendi.')">Rapora ekle</button>
+      </div>
+    </div>
+
+    <!-- GÜVEN KARTI -->
+    <div class="trust" role="status" aria-live="polite" style="margin-bottom:16px">
+      <div class="trust-top">
+        <span class="trust-icon" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4v5M8 11.5v.5"/><path d="M8 1.6 15 14H1z"/></svg>
+        </span>
+        <div>
+          <div class="trust-state">Dikkat</div>
+          <h2>Sonuç var, dikkat gerekiyor</h2>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <span class="badge badge-danger">1 kritik ihlal</span>
+          <span class="badge badge-warn">2 uyarı</span>
+          <span class="badge badge-ok">2 kontrol geçti</span>
+        </div>
+      </div>
+      <ul>
+        <li><b>12. ölçüm (10,38 mm)</b> üst kontrol sınırını (10,25 mm) aştı — Nelson Kural 1 ihlali, merkezden 4,7σ uzakta.</li>
+        <li>12. ölçüm aynı zamanda <b>üst tolerans sınırını (10,30 mm)</b> da aşıyor: ölçülen parça tolerans dışında.</li>
+        <li>Normallik testi <b>sınırdadır</b> (Jarque-Bera p = 0,074 < 0,10); tek uç nokta dağılımı bozuyor.</li>
+        <li><b>15 gözlem</b>, kontrol limitleri için önerilen en az 20 gözlemin altında — limitler geçicidir.</li>
+      </ul>
+      <div class="trust-fix">
+        <span class="label">Çözüm</span>
+        <p>12. ölçümü ve M-02 makinesini inceleyin; en az 20 gözlemle yeniden hesaplayın.</p>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button class="btn btn-sm" onclick="document.getElementById('assumpCard').scrollIntoView({behavior:'smooth'})">Varsayım kontrollerini aç</button>
+          <button class="btn btn-sm btn-primary" onclick="toast('Düzeltici aksiyon eklendi.')">Düzeltici aksiyon ekle</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SADE DİL YORUMU -->
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-body">
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
+          <span class="badge badge-info">Sade dil yorumu</span>
+          <button class="btn btn-sm btn-ghost" onclick="toast('Yöntem: MR̄/d₂ ile σ tahmini, Nelson 1–8 kuralları.')">Nasıl hesaplandı?</button>
+        </div>
+        <p style="font-size:15px;line-height:1.6">
+          Kalınlık ölçümleri ortalama <b>10,02 mm</b> etrafında toplanıyor ve bu değer <b>9,70–10,30 mm</b> tolerans bandının içinde.
+          Ancak <b>12. ölçüm (10,38 mm)</b> bu bandın dışında ve üst kontrol sınırını da aştı: süreç bu noktada özel bir nedenden etkilenmiş görünüyor.
+          Bu yüzden süreç yeterliliği değerleri (Cpk 1,23) <b>yalnızca referans</b> amaçlıdır — karar vermeden önce 12. ölçümü inceleyin.
+        </p>
+      </div>
+    </div>
+
+    <!-- GRAFİK + YETERLİLİK -->
+    <div class="grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>I-MR kontrol kartı</h2>
+            <div class="sub">Bireysel değerler (I) ve hareketli aralık (MR)</div>
+          </div>
+          <div class="right">
+            <span class="badge badge-danger">Kural 1 · 1 ihlal</span>
+            <button class="btn btn-sm" onclick="toast('Grafik PNG olarak indiriliyor…')">PNG</button>
+          </div>
+        </div>
+        <div class="card-body" style="padding-top:8px">
+          <div class="chart-holder" id="chartIHolder">
+            <!-- I-MR KARTI (elle çizilmiş SVG) -->
+            <svg viewBox="0 0 1080 300" role="img" aria-label="Bireysel değerler kontrol kartı. Merkez 10,02 mm, üst kontrol sınırı 10,25 mm, alt kontrol sınırı 9,79 mm. 12. nokta 10,38 mm ile üst kontrol sınırının dışında.">
+              <!-- sigma bantları -->
+              <rect class="band" x="76" y="97.5" width="854" height="78.6"/>
+              <rect class="band-inner" x="76" y="117.1" width="854" height="39.3"/>
+              <!-- ızgara -->
+              <line x1="76" y1="244.0" x2="930" y2="244.0" class="gridline"/>
+              <line x1="76" y1="192.7" x2="930" y2="192.7" class="gridline"/>
+              <line x1="76" y1="141.4" x2="930" y2="141.4" class="gridline"/>
+              <line x1="76" y1="90.1" x2="930" y2="90.1" class="gridline"/>
+              <line x1="76" y1="38.8" x2="930" y2="38.8" class="gridline"/>
+              <text x="64" y="248.0" class="axis-label" text-anchor="end">9,60</text>
+              <text x="64" y="196.7" class="axis-label" text-anchor="end">9,80</text>
+              <text x="64" y="145.4" class="axis-label" text-anchor="end">10,00</text>
+              <text x="64" y="94.1" class="axis-label" text-anchor="end">10,20</text>
+              <text x="64" y="42.8" class="axis-label" text-anchor="end">10,40</text>
+              <!-- tolerans sınırları -->
+              <line x1="76" y1="64.5" x2="930" y2="64.5" class="spec-line"/>
+              <line x1="76" y1="218.4" x2="930" y2="218.4" class="spec-line"/>
+              <!-- kontrol limitleri -->
+              <line x1="76" y1="77.8" x2="930" y2="77.8" class="limit-line"/>
+              <line x1="76" y1="195.7" x2="930" y2="195.7" class="limit-line"/>
+              <line x1="76" y1="136.8" x2="930" y2="136.8" class="cl-line"/>
+              <!-- limit etiketleri -->
+              <text x="938" y="68.5" class="limit-label spec">USL 10,30</text>
+              <text x="938" y="81.8" class="limit-label danger">UCL 10,25</text>
+              <text x="938" y="140.8" class="limit-label slate">Merkez 10,02</text>
+              <text x="938" y="199.7" class="limit-label danger">LCL 9,79</text>
+              <text x="938" y="222.4" class="limit-label spec">LSL 9,70</text>
+              <!-- seri -->
+              <polyline points="76.0,141.4 137.0,146.5 198.0,154.2 259.0,172.2 320.0,187.6 381.0,169.6 442.0,154.2 503.0,133.7 564.0,144.0 625.0,126.0 686.0,105.5 747.0,44.0 808.0,110.6 869.0,118.3 930.0,144.0" class="series-line"/>
+              <circle cx="76.0" cy="141.4" r="4" class="data-point"/>
+              <circle cx="137.0" cy="146.5" r="4" class="data-point"/>
+              <circle cx="198.0" cy="154.2" r="4" class="data-point"/>
+              <circle cx="259.0" cy="172.2" r="4" class="data-point"/>
+              <circle cx="320.0" cy="187.6" r="4" class="data-point"/>
+              <circle cx="381.0" cy="169.6" r="4" class="data-point"/>
+              <circle cx="442.0" cy="154.2" r="4" class="data-point"/>
+              <circle cx="503.0" cy="133.7" r="4" class="data-point"/>
+              <circle cx="564.0" cy="144.0" r="4" class="data-point"/>
+              <circle cx="625.0" cy="126.0" r="4" class="data-point"/>
+              <circle cx="686.0" cy="105.5" r="4" class="data-point"/>
+              <!-- ihlal noktası -->
+              <line x1="747" y1="244" x2="747" y2="52" stroke="var(--danger-fg)" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>
+              <circle cx="747.0" cy="44.0" r="6.5" class="violation-point"/>
+              <circle cx="747.0" cy="44.0" r="2.2" fill="var(--chart-surface)"/>
+              <path d="M724 26 L744 40" stroke="var(--danger-fg)" stroke-width="1.2" fill="none"/>
+              <rect class="violation-badge-bg" x="700" y="8" width="38" height="18" rx="5"/>
+              <text class="violation-badge-tx" x="719" y="21" text-anchor="middle">K1</text>
+              <text class="anno" x="758" y="48">10,38</text>
+              <circle cx="808.0" cy="110.6" r="4" class="data-point"/>
+              <circle cx="869.0" cy="118.3" r="4" class="data-point"/>
+              <circle cx="930.0" cy="144.0" r="4" class="data-point"/>
+              <!-- x ekseni -->
+              <text x="76.0" y="264" class="axis-label" text-anchor="middle">1</text>
+              <text x="137.0" y="264" class="axis-label" text-anchor="middle">2</text>
+              <text x="198.0" y="264" class="axis-label" text-anchor="middle">3</text>
+              <text x="259.0" y="264" class="axis-label" text-anchor="middle">4</text>
+              <text x="320.0" y="264" class="axis-label" text-anchor="middle">5</text>
+              <text x="381.0" y="264" class="axis-label" text-anchor="middle">6</text>
+              <text x="442.0" y="264" class="axis-label" text-anchor="middle">7</text>
+              <text x="503.0" y="264" class="axis-label" text-anchor="middle">8</text>
+              <text x="564.0" y="264" class="axis-label" text-anchor="middle">9</text>
+              <text x="625.0" y="264" class="axis-label" text-anchor="middle">10</text>
+              <text x="686.0" y="264" class="axis-label" text-anchor="middle">11</text>
+              <text x="747.0" y="264" class="axis-label" text-anchor="middle">12</text>
+              <text x="808.0" y="264" class="axis-label" text-anchor="middle">13</text>
+              <text x="869.0" y="264" class="axis-label" text-anchor="middle">14</text>
+              <text x="930.0" y="264" class="axis-label" text-anchor="middle">15</text>
+              <text x="503" y="286" class="axis-title" text-anchor="middle">Ölçüm sırası</text>
+              <text x="22" y="135" class="axis-title" text-anchor="middle" transform="rotate(-90 22 135)">Kalınlık (mm)</text>
+            </svg>
+          </div>
+          <div class="chart-legend">
+            <span><i class="swatch" style="border-color:var(--chart-point)"></i> Ölçüm</span>
+            <span><i class="swatch" style="border-color:var(--danger-fg)"></i> Kontrol sınırı (UCL / LCL)</span>
+            <span><i class="swatch" style="border-color:var(--text-2)"></i> Merkez çizgisi</span>
+            <span><i class="swatch" style="border-color:var(--chart-axis);border-top-style:dashed"></i> Tolerans sınırı (USL / LSL)</span>
+            <span><i class="swatch" style="border-color:var(--chart-grid);border-top-width:8px"></i> ±1σ / ±2σ bandı</span>
+          </div>
+
+          <!-- MR kartı -->
+          <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:2px">
+              <h3 style="font-size:13.5px">Hareketli aralık (MR) kartı</h3>
+              <span class="badge badge-ok">✓ MR kontrol altında — I limitleri geçerli</span>
+            </div>
+            <div class="chart-holder">
+              <svg viewBox="0 0 1080 150" role="img" aria-label="Hareketli aralık kartı. Merkez 0,086 mm, üst kontrol sınırı 0,282 mm; tüm noktalar sınırın altında.">
+                <line x1="76" y1="104.0" x2="930" y2="104.0" class="gridline"/>
+                <line x1="76" y1="77.1" x2="930" y2="77.1" class="gridline"/>
+                <line x1="76" y1="50.2" x2="930" y2="50.2" class="gridline"/>
+                <line x1="76" y1="23.4" x2="930" y2="23.4" class="gridline"/>
+                <text x="64" y="108.0" class="axis-label" text-anchor="end">0,00</text>
+                <text x="64" y="81.1" class="axis-label" text-anchor="end">0,10</text>
+                <text x="64" y="54.2" class="axis-label" text-anchor="end">0,20</text>
+                <text x="64" y="27.4" class="axis-label" text-anchor="end">0,30</text>
+                <line x1="76" y1="80.8" x2="930" y2="80.8" class="cl-line"/>
+                <line x1="76" y1="28.1" x2="930" y2="28.1" class="limit-line"/>
+                <text x="938" y="32.1" class="limit-label danger">UCL 0,28</text>
+                <text x="938" y="84.8" class="limit-label slate">Merkez 0,09</text>
+                <polyline points="137.0,98.6 198.0,95.9 259.0,85.2 320.0,87.9 381.0,85.2 442.0,87.9 503.0,82.5 564.0,93.3 625.0,85.2 686.0,82.5 747.0,39.5 808.0,34.1 869.0,95.9 930.0,77.1" class="series-line"/>
+                <circle cx="137.0" cy="98.6" r="3.5" class="data-point"/>
+                <circle cx="198.0" cy="95.9" r="3.5" class="data-point"/>
+                <circle cx="259.0" cy="85.2" r="3.5" class="data-point"/>
+                <circle cx="320.0" cy="87.9" r="3.5" class="data-point"/>
+                <circle cx="381.0" cy="85.2" r="3.5" class="data-point"/>
+                <circle cx="442.0" cy="87.9" r="3.5" class="data-point"/>
+                <circle cx="503.0" cy="82.5" r="3.5" class="data-point"/>
+                <circle cx="564.0" cy="93.3" r="3.5" class="data-point"/>
+                <circle cx="625.0" cy="85.2" r="3.5" class="data-point"/>
+                <circle cx="686.0" cy="82.5" r="3.5" class="data-point"/>
+                <circle cx="747.0" cy="39.5" r="3.5" class="data-point"/>
+                <circle cx="808.0" cy="34.1" r="3.5" class="data-point"/>
+                <circle cx="869.0" cy="95.9" r="3.5" class="data-point"/>
+                <circle cx="930.0" cy="77.1" r="3.5" class="data-point"/>
+                <text x="137.0" y="122" class="axis-label" text-anchor="middle">2</text>
+                <text x="198.0" y="122" class="axis-label" text-anchor="middle">3</text>
+                <text x="259.0" y="122" class="axis-label" text-anchor="middle">4</text>
+                <text x="320.0" y="122" class="axis-label" text-anchor="middle">5</text>
+                <text x="381.0" y="122" class="axis-label" text-anchor="middle">6</text>
+                <text x="442.0" y="122" class="axis-label" text-anchor="middle">7</text>
+                <text x="503.0" y="122" class="axis-label" text-anchor="middle">8</text>
+                <text x="564.0" y="122" class="axis-label" text-anchor="middle">9</text>
+                <text x="625.0" y="122" class="axis-label" text-anchor="middle">10</text>
+                <text x="686.0" y="122" class="axis-label" text-anchor="middle">11</text>
+                <text x="747.0" y="122" class="axis-label" text-anchor="middle">12</text>
+                <text x="808.0" y="122" class="axis-label" text-anchor="middle">13</text>
+                <text x="869.0" y="122" class="axis-label" text-anchor="middle">14</text>
+                <text x="930.0" y="122" class="axis-label" text-anchor="middle">15</text>
+                <text x="503" y="143" class="axis-title" text-anchor="middle">Hareketli aralık (mm)</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- YETERLİLİK + ÖZET -->
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Süreç yeterliliği</h2><div class="sub">Cp / Cpk — alt grup içi σ</div></div>
+            <div class="right"><span class="badge badge-ref">Yalnızca referans</span></div>
+          </div>
+          <div class="card-body">
+            <div class="metrics">
+              <div class="metric">
+                <div class="label">Cp <span class="badge badge-ref">referans</span></div>
+                <div class="value">1,31</div>
+                <div class="foot">Potansiyel yeterlilik</div>
+              </div>
+              <div class="metric">
+                <div class="label">Cpk <span class="badge badge-ref">referans</span></div>
+                <div class="value">1,23</div>
+                <div class="foot">Hedef 1,33 · sağlanmadı</div>
+              </div>
+            </div>
+            <dl class="kv" style="margin-top:14px">
+              <dt>Tolerans sınırları</dt><dd>9,70–10,30 <span class="unit">mm</span></dd>
+              <dt>σ (alt grup içi)</dt><dd>0,077 <span class="unit">mm</span></dd>
+              <dt>σ (genel)</dt><dd>0,134 <span class="unit">mm</span></dd>
+              <dt>Pp / Ppk</dt><dd>0,75 / 0,70</dd>
+              <dt>Beklenen hata oranı</dt><dd>≈ 133 <span class="unit">ppm</span></dd>
+              <dt>Gözlem sayısı</dt><dd>15</dd>
+            </dl>
+            <p class="footnote" style="margin-top:12px">
+              Süreç kararsız olduğu için bu değerler <b>karar için kullanılamaz</b>; yalnızca mevcut durumu gösterir.
+              Karar: <b>Kararsız</b>.
+            </p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Analiz özeti</h2></div>
+          <div class="card-body">
+            <dl class="kv">
+              <dt>Analiz</dt><dd>I-MR kontrol kartı</dd>
+              <dt>Yanıt kolonu</dt><dd>Kalınlık (mm)</dd>
+              <dt>Alt grup boyutu</dt><dd>1</dd>
+              <dt>Merkez çizgisi</dt><dd>10,02 <span class="unit">mm</span></dd>
+              <dt>UCL / LCL</dt><dd>10,25 / 9,79 <span class="unit">mm</span></dd>
+              <dt>MR̄ / UCL(MR)</dt><dd>0,086 / 0,28 <span class="unit">mm</span></dd>
+              <dt>Aktif kurallar</dt><dd>Nelson 1–8</dd>
+              <dt>İhlal</dt><dd>1 <span class="badge badge-danger">Kural 1</span></dd>
+              <dt>Karar</dt><dd><span class="badge badge-warn">Kararsız</span></dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VARSAYIM KONTROLLERİ -->
+    <div class="card" id="assumpCard" style="margin-bottom:16px">
+      <div class="card-head">
+        <div><h2>Varsayım kontrolleri</h2><div class="sub">5 varsayım · 2 geçti · 2 uyarı · 1 başarısız</div></div>
+        <div class="right"><span class="badge badge-warn">Karar için dikkat</span></div>
+      </div>
+      <div class="assumptions">
+        <div class="assumption pass">
+          <span class="assumption-icon" aria-hidden="true">✓</span>
+          <div class="assumption-body">
+            <div class="assumption-title">Veri sıralaması ve ölçek <span class="test">Sıralama & alt grup yapısı</span></div>
+            <div class="assumption-evidence">15 ölçüm <b>zaman sırasına göre</b> sıralı; alt grup yok (<b>n = 1</b>) → I-MR kartı bu veriye uygun.</div>
+          </div>
+          <span class="assumption-state">Geçerli</span>
+        </div>
+        <div class="assumption pass">
+          <span class="assumption-icon" aria-hidden="true">✓</span>
+          <div class="assumption-body">
+            <div class="assumption-title">Bağımsızlık <span class="test">Koşu testi (medyan çevresi)</span></div>
+            <div class="assumption-evidence">Koşu sayısı <b>6</b> (beklenen 8,5); <b>p = 0,184 > 0,05</b> — bağımsızlık için itiraz yok.</div>
+          </div>
+          <span class="assumption-state">Geçerli</span>
+        </div>
+        <div class="assumption warn">
+          <span class="assumption-icon" aria-hidden="true">!</span>
+          <div class="assumption-body">
+            <div class="assumption-title">Normallik <span class="test">Jarque-Bera</span></div>
+            <div class="assumption-evidence"><b>JB = 5,20</b>, <b>p = 0,074</b> — α = 0,05'te anlamlı değil, α = 0,10'da sınırda. 12. nokta (4,7σ) dağılımı çarpıtıyor.</div>
+            <div class="assumption-fix">Box-Cox dönüşümü deneyin veya 20+ gözlemle tekrarlayın.</div>
+          </div>
+          <span class="assumption-state">Uyarı</span>
+        </div>
+        <div class="assumption warn">
+          <span class="assumption-icon" aria-hidden="true">!</span>
+          <div class="assumption-body">
+            <div class="assumption-title">Gözlem sayısı <span class="test">Minimum veri kuralı</span></div>
+            <div class="assumption-evidence"><b>15 gözlem</b>; kontrol limitleri için önerilen en az <b>20</b>, yeterlilik için <b>25</b> — limitler <b>geçici</b>.</div>
+            <div class="assumption-fix">En az 20 gözlemle yeniden hesaplayın.</div>
+          </div>
+          <span class="assumption-state">Uyarı</span>
+        </div>
+        <div class="assumption fail">
+          <span class="assumption-icon" aria-hidden="true">✕</span>
+          <div class="assumption-body">
+            <div class="assumption-title">İstatistiksel kontrol <span class="test">Nelson / Western Electric 1–8</span></div>
+            <div class="assumption-evidence"><b>Kural 1:</b> 12. nokta <b>10,38 mm</b> > UCL <b>10,25 mm</b> (merkezden 4,7σ). Kural 2–8 ihlali yok.</div>
+            <div class="assumption-fix">12. ölçümü ve M-02 makinesini inceleyin; özel neden giderilip süreç yeniden hesaplansın.</div>
+          </div>
+          <span class="assumption-state">Başarısız</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SONUÇ TABLOSU -->
+    <div class="card">
+      <div class="card-head">
+        <div><h2>Sonuç tablosu</h2><div class="sub">Sıra bazında ölçüm, hareketli aralık ve limitler</div></div>
+        <div class="right">
+          <button class="btn btn-sm" onclick="toast('CSV indiriliyor…')">CSV indir</button>
+          <button class="btn btn-sm btn-ghost" onclick="toast('Tablodaki satır grafikle senkron: 12. satır seçildi.')">Grafikle senkron</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">I-MR kontrol kartı sonuç tablosu: ölçüm, hareketli aralık, merkez, üst ve alt kontrol sınırları, durum</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="num">Sıra</th>
+              <th scope="col" class="num">Ölçüm (mm)</th>
+              <th scope="col" class="num">MR (mm)</th>
+              <th scope="col" class="num">Merkez</th>
+              <th scope="col" class="num">UCL</th>
+              <th scope="col" class="num">LCL</th>
+              <th scope="col">Durum</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="num">1</td><td class="num strong">10,00</td><td class="num">—</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">2</td><td class="num strong">9,98</td><td class="num">0,02</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">3</td><td class="num strong">9,95</td><td class="num">0,03</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">4</td><td class="num strong">9,88</td><td class="num">0,07</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">5</td><td class="num strong">9,82</td><td class="num">0,06</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">6</td><td class="num strong">9,89</td><td class="num">0,07</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">7</td><td class="num strong">9,95</td><td class="num">0,06</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">8</td><td class="num strong">10,03</td><td class="num">0,08</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">9</td><td class="num strong">9,99</td><td class="num">0,04</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">10</td><td class="num strong">10,06</td><td class="num">0,07</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">11</td><td class="num strong">10,14</td><td class="num">0,08</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr class="row-violation"><td class="num">12</td><td class="num strong">10,38</td><td class="num">0,24</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-danger">✕ Kural 1</span></td></tr>
+            <tr><td class="num">13</td><td class="num strong">10,12</td><td class="num">0,26</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">14</td><td class="num strong">10,09</td><td class="num">0,03</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+            <tr><td class="num">15</td><td class="num strong">9,99</td><td class="num">0,10</td><td class="num muted">10,02</td><td class="num muted">10,25</td><td class="num muted">9,79</td><td><span class="badge badge-ok">✓</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-foot">
+        <span>Rakamlar sağa hizalı, <span class="mono">tabular-nums</span> · ondalık ayırıcı virgül</span>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button class="btn btn-sm btn-primary" onclick="toast('Sonuç Tanı Raporu\'na eklendi.')">Tanı Raporuna ekle</button>
+        </div>
+      </div>
+    </div>
+    <p class="footnote">
+      Prototip verisi sahtedir. Hesaplar <span class="mono">docs/spec/spc/control-charts.md</span> formülleriyle üretildi:
+      CL = 10,0180 · MR̄ = 0,0864 · σ = MR̄/1,128 = 0,0766 · UCL = 10,2479 · LCL = 9,7881 · UCL(MR) = 3,267·MR̄ = 0,2824.
+      Ihlal: Nelson/WE Kural 1 (12. nokta). MR kartı kontrol altında olduğu için I kartı limitleri geçerlidir.
+    </p>
+  </section>
+
+  <!-- ============================================================
+       EKRAN 5 — KALİTE PANOSU
+       ============================================================ -->
+  <section class="screen" id="screen-pano">
+    <div class="page-head">
+      <div>
+        <h1>Kalite Panosu</h1>
+        <p>Hat 3 — Kalınlık (mm) · kontrol kartı, süreç yeterliliği ve dağılım tek ekranda.</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn" onclick="toast('Pano yenileniyor…')">Yenile</button>
+        <button class="btn btn-primary" onclick="show('rapor')">Tanı Raporu</button>
+      </div>
+    </div>
+
+    <div class="decision" style="margin-bottom:16px">
+      <div class="state">Kararsız — 1 ihlal · 2 uyarı</div>
+      <h2>Süreç kontrol altında değil</h2>
+      <p>12. ölçüm (10,38 mm) üst kontrol sınırını (10,25 mm) ve üst tolerans sınırını (10,30 mm) aştı. Özel neden giderilip süreç yeniden hesaplanmadan yeterlilik kararı verilemez.</p>
+      <div class="actions">
+        <button class="btn btn-sm" onclick="show('sonuc')">12. ölçümü incele</button>
+        <button class="btn btn-sm" onclick="document.getElementById('assumpCard').scrollIntoView({behavior:'smooth'})">Varsayımları gör</button>
+        <button class="btn btn-sm btn-primary" onclick="toast('Düzeltici aksiyon eklendi.')">Düzeltici aksiyon ekle</button>
+      </div>
+    </div>
+
+    <div class="pano-grid">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Kontrol kartı</h2><div class="sub">I-MR · Kalınlık (mm)</div></div>
+            <div class="right"><button class="btn btn-sm" onclick="show('sonuc')">Büyüt</button></div>
+          </div>
+          <div class="card-body" style="padding-top:8px">
+            <div class="chart-holder mini" id="miniPano"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Dağılım</h2><div class="right"><span class="badge badge-warn">Normallik sınırda</span></div></div>
+          <div class="card-body" style="padding-top:8px">
+            <div class="chart-holder">
+              <svg viewBox="0 0 420 140" role="img" aria-label="Kalınlık dağılımı histogramı: ölçümler 9,80–10,00 aralığında yoğunlaşıyor, 10,35–10,40 aralığında tek uç nokta var.">
+                <line x1="6" y1="104" x2="414" y2="104" class="gridline"/>
+                <rect class="hist-bar" x="6.0" y="86.8" width="25.7" height="17.2" rx="2"/>
+                <rect class="hist-bar" x="33.7" y="69.6" width="25.7" height="34.4" rx="2"/>
+                <rect class="hist-bar" x="89.1" y="18.0" width="25.7" height="86.0" rx="2"/>
+                <rect class="hist-bar" x="116.8" y="69.6" width="25.7" height="34.4" rx="2"/>
+                <rect class="hist-bar" x="144.5" y="69.6" width="25.7" height="34.4" rx="2"/>
+                <rect class="hist-bar" x="172.2" y="69.6" width="25.7" height="34.4" rx="2"/>
+                <rect class="hist-bar-out" x="310.6" y="86.8" width="25.7" height="17.2" rx="2"/>
+                <text x="18.9" y="118" class="axis-label" text-anchor="middle">9,80</text>
+                <text x="101.9" y="118" class="axis-label" text-anchor="middle">9,95</text>
+                <text x="185.0" y="118" class="axis-label" text-anchor="middle">10,10</text>
+                <text x="268.1" y="118" class="axis-label" text-anchor="middle">10,25</text>
+                <text x="351.2" y="118" class="axis-label" text-anchor="middle">10,35</text>
+                <text x="210" y="136" class="axis-title" text-anchor="middle">Kalınlık (mm) · 15 ölçüm</text>
+              </svg>
+            </div>
+            <p class="footnote" style="margin-top:6px">Tolerans sınırları 9,70–10,30 mm. Dağılımın kuyruğunda tek uç nokta (10,38 mm) var; normallik testi bu nedenle sınırdadır.</p>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card">
+          <div class="card-head"><h2>Süreç yeterliliği</h2><div class="right"><span class="badge badge-ref">Yalnızca referans</span></div></div>
+          <div class="card-body">
+            <div class="metrics">
+              <div class="metric"><div class="label">Cp</div><div class="value">1,31</div><div class="foot">Potansiyel</div></div>
+              <div class="metric"><div class="label">Cpk</div><div class="value">1,23</div><div class="foot">Hedef 1,33</div></div>
+            </div>
+            <dl class="kv" style="margin-top:12px">
+              <dt>σ (alt grup içi)</dt><dd>0,077 <span class="unit">mm</span></dd>
+              <dt>Beklenen hata</dt><dd>≈ 133 <span class="unit">ppm</span></dd>
+              <dt>Gözlem</dt><dd>15</dd>
+            </dl>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Son 15 gözlem</h2></div>
+          <div class="card-body">
+            <div class="chart-holder">
+              <svg viewBox="0 0 420 120" role="img" aria-label="Son 15 gözlemin trend şeridi: genel seviye sabit, 12. gözlemde belirgin yükselme.">
+                <polyline points="14,88 40,90 66,94 92,100 118,106 144,96 170,94 196,84 222,90 248,80 274,70 300,26 326,72 352,76 378,90 406,90"
+                          fill="none" stroke="var(--chart-point)" stroke-width="1.8" stroke-linejoin="round"/>
+                <circle cx="300" cy="26" r="5.5" class="violation-point"/>
+                <text x="210" y="114" class="axis-title" text-anchor="middle">Ölçüm sırası (son 15)</text>
+              </svg>
+            </div>
+            <p class="footnote">İhlal noktası kırmızı ile işaretlendi. Detay için kontrol kartını büyüt.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       EKRAN 6 — TANI RAPORU
+       ============================================================ -->
+  <section class="screen" id="screen-rapor">
+    <div class="page-head">
+      <div>
+        <h1>Tanı Raporu</h1>
+        <p>Hat 3 — Kalınlık analizi · bölümleri sırala, dışa aktar, yazdır.</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn" onclick="toast('PDF hazırlanıyor…')">PDF</button>
+        <button class="btn" onclick="toast('HTML indiriliyor…')">HTML</button>
+        <button class="btn" onclick="toast('XLSX indiriliyor…')">XLSX</button>
+        <button class="btn btn-primary" onclick="toast('Yazdırma penceresi açılıyor…')">Yazdır</button>
+      </div>
+    </div>
+
+    <div class="report-grid">
+      <div class="card">
+        <div class="card-head"><h2>Bölümler</h2><div class="right"><span class="badge">6</span></div></div>
+        <div class="card-body">
+          <div class="section-item"><span class="idx">1</span><span class="name">Kapak ve özet</span><span class="grip">⋮⋮</span></div>
+          <div class="section-item"><span class="idx">2</span><span class="name">Güven Kartı</span><span class="grip">⋮⋮</span></div>
+          <div class="section-item"><span class="idx">3</span><span class="name">Kontrol kartı (I-MR)</span><span class="grip">⋮⋮</span></div>
+          <div class="section-item"><span class="idx">4</span><span class="name">Süreç yeterliliği</span><span class="grip">⋮⋮</span></div>
+          <div class="section-item"><span class="idx">5</span><span class="name">Varsayım kontrolleri</span><span class="grip">⋮⋮</span></div>
+          <div class="section-item"><span class="idx">6</span><span class="name">Veri tablosu</span><span class="grip">⋮⋮</span></div>
+          <button class="btn" style="width:100%;margin-top:6px" onclick="toast('Bölüm ekleme menüsü açıldı (prototip).')">+ Bölüm ekle</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Önizleme</h2><div class="right"><span class="badge">A4 · 6 sayfa</span></div></div>
+        <div class="card-body">
+          <div class="paper">
+            <h3>Ölçüt — Tanı Raporu</h3>
+            <div class="paper-sub">Hat 3 / Kalınlık (mm) · 28.11.2026 14:32 · Mühendis: A. Yılmaz</div>
+            <hr>
+            <div class="trust" style="margin-bottom:14px">
+              <div class="trust-top">
+                <span class="trust-icon" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4v5M8 11.5v.5"/><path d="M8 1.6 15 14H1z"/></svg>
+                </span>
+                <div><div class="trust-state">Dikkat</div><h2>Sonuç var, dikkat gerekiyor</h2></div>
+              </div>
+              <ul>
+                <li>12. ölçüm (10,38 mm) üst kontrol sınırını (10,25 mm) aştı.</li>
+                <li>15 gözlem — limitler geçici.</li>
+              </ul>
+            </div>
+            <p style="font-size:14px;color:var(--text-2);margin-bottom:14px">
+              Kalınlık ölçümleri ortalama 10,02 mm etrafında toplanıyor. 12. ölçüm (10,38 mm) üst kontrol sınırını ve üst tolerans sınırını aştığı için süreç kararlı değildir; süreç yeterliliği değerleri yalnızca referans amaçlıdır.
+            </p>
+            <div class="chart-holder mini" id="miniReport"></div>
+            <hr>
+            <dl class="kv" style="max-width:420px">
+              <dt>Cp</dt><dd>1,31</dd>
+              <dt>Cpk</dt><dd>1,23</dd>
+              <dt>σ (alt grup içi)</dt><dd>0,077 <span class="unit">mm</span></dd>
+              <dt>İhlal</dt><dd>1 <span class="badge badge-danger">Kural 1</span></dd>
+              <dt>Karar</dt><dd><span class="badge badge-warn">Kararsız</span></dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  </main>
+</div>
+
+<!-- ================= ALT DURUM ÇUBUĞU ================= -->
+<footer class="statusbar">
+  <span>15 satır × 6 sütun</span>
+  <span>·</span>
+  <span>Son hesaplama: 28.11.2026 14:32</span>
+  <div class="right">
+    <span>Analiz: I-MR kontrol kartı</span>
+    <span>·</span>
+    <span>Prototip · docs/design</span>
+  </div>
+</footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Ekran geçişi ---------- */
+const screens = {veri:'Veri', analiz:'Analiz seçimi', pano:'Kalite Panosu', rapor:'Tanı Raporu', sonuc:'Sonuç', yapilandirma:'Yapılandırma'};
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  const el=document.getElementById('screen-'+id);
+  if(el) el.classList.add('active');
+  document.querySelectorAll('.rail-btn[data-screen]').forEach(b=>b.classList.toggle('active', b.dataset.screen===id));
+  document.getElementById('crumbCurrent').textContent = screens[id]||'';
+  if(history.replaceState) history.replaceState(null,'','#'+id);
+  window.scrollTo({top:0,behavior:'instant'});
+}
+/* doğrudan bağlantı: index.html#sonuc · tema: index.html?theme=dark */
+function routeFromHash(){
+  const id=(location.hash||'').replace('#','');
+  if(id&&document.getElementById('screen-'+id)) show(id);
+}
+if((location.search||'').indexOf('dark')>-1) document.documentElement.setAttribute('data-theme','dark');
+window.addEventListener('hashchange',routeFromHash);
+
+/* ---------- Tema ---------- */
+function toggleTheme(){
+  const html=document.documentElement;
+  const dark=html.getAttribute('data-theme')==='dark';
+  html.setAttribute('data-theme',dark?'light':'dark');
+  toast(dark?'Açık tema':'Koyu tema');
+}
+
+/* ---------- Bildirim ---------- */
+let toastTimer;
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3200);
+}
+
+/* ---------- Veri tablosu hızlı filtre ---------- */
+function filterRows(q){
+  q=(q||'').trim().toLowerCase();
+  let shown=0;
+  document.querySelectorAll('#dataBody tr').forEach(tr=>{
+    const hit=!q||tr.textContent.toLowerCase().includes(q);
+    tr.style.display=hit?'':'none'; if(hit) shown++;
+  });
+  document.getElementById('rowCount').textContent=shown+' satır × 6 sütun';
+}
+
+/* ---------- Analiz arama ---------- */
+function filterAnalyses(q){
+  q=(q||'').trim().toLowerCase();
+  document.querySelectorAll('#analysisList .analysis-item').forEach(it=>{
+    it.style.display=(!q||it.dataset.name.includes(q))?'':'none';
+  });
+  document.querySelectorAll('#analysisList .group-label').forEach(g=>{
+    let n=g.nextElementSibling, visible=false;
+    while(n&&n.classList.contains('analysis-item')){ if(n.style.display!=='none') visible=true; n=n.nextElementSibling; }
+    g.style.display=visible?'':'none';
+  });
+}
+function selectAnalysis(el,name){
+  document.querySelectorAll('#analysisList .analysis-item').forEach(i=>i.classList.remove('selected'));
+  el.classList.add('selected');
+  toast('Seçildi: '+name+' → yapılandırma');
+  setTimeout(()=>show('yapilandirma'),450);
+}
+
+/* ---------- Küçük grafikleri büyük grafikten klonla ---------- */
+function cloneChart(targetId, sourceId){
+  const src=document.getElementById(sourceId);
+  const dst=document.getElementById(targetId);
+  if(!src||!dst) return;
+  const svg=src.querySelector('svg').cloneNode(true);
+  svg.removeAttribute('role'); svg.removeAttribute('aria-label');
+  dst.innerHTML=''; dst.appendChild(svg);
+}
+cloneChart('miniPreview','chartIHolder');
+cloneChart('miniPano','chartIHolder');
+cloneChart('miniReport','chartIHolder');
+routeFromHash();
+
+/* ---------- Klavye ---------- */
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ document.getElementById('toast').classList.remove('show'); }
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); toast('Komut paleti prototipte devre dışı.'); }
+  if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){ e.preventDefault(); show('sonuc'); }
+});
+</script>
+</body>
+</html>

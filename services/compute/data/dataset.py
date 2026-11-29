@@ -221,6 +221,8 @@ def from_pandas_df(df: "pd.DataFrame", source_name: str = "unknown") -> Dataset:
             try:
                 dt_series = pd.to_datetime(col_series, errors="coerce")
                 values = dt_series.values.astype(float)  # timestamp float'lar
+                # FIX: missing_count'ı pandas isna'ından değil, np.isnan'ından hesapla
+                missing_count = int(dt_series.isna().sum())
                 stats = {"min": dt_series.min(), "max": dt_series.max(),
                          "has_nan": int(dt_series.isna().sum())}
             except Exception:
@@ -265,6 +267,8 @@ def from_pandas_df(df: "pd.DataFrame", source_name: str = "unknown") -> Dataset:
             arr = np.array(parsed_vals, dtype=np.float64)
             mask = ~np.isfinite(arr)
             arr[mask] = np.nan
+            # FIX: numeric dallarda missing_count'ı ham seriden değil, ayrıştırılmış dizinden hesapla
+            missing_count = int(np.isnan(arr).sum())
 
             confidence = min(1.0, parse_ratio + 0.1)
 
@@ -286,6 +290,8 @@ def from_pandas_df(df: "pd.DataFrame", source_name: str = "unknown") -> Dataset:
                 confidence = confidence
                 values = arr
                 # Stats
+                # unique_count: finiti (finite = NaN olmayan) değerlerden hesapla
+                unique_count = int(len(np.unique(arr[np.isfinite(arr)])))
                 valid = arr[np.isfinite(arr)]
                 stats = {}
                 if len(valid) > 0:
