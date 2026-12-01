@@ -5,9 +5,9 @@ Motor (``analyses.spc``) kontrol kartlarını doküman yapısıyla üretir:
 ``control_chart`` spec'i bekler: ``series``, ``x_labels``, ``center``,
 ``ucl``, ``lcl``, ``sigma``, ``violations[{index, rule, label_tr}]``.
 
-``to_ui_graph`` yalnızca ``control_chart`` ve ``histogram`` tiplerini
-dönüştürür; diğer tipler (pareto, scatter, qq_plot, trend, ...) olduğu gibi
-geçer. Eksik alan çökme nedeni değildir: ``None`` bırakılır.
+``to_ui_graph`` ``control_chart``, ``histogram``, ``qq_plot``, ``trend``
+tiplerini dönüştürür; diğer tipler (pareto, scatter, ...) olduğu gibi geçer.
+Eksik alan çökme nedeni değildir: ``None`` bırakılır.
 """
 
 from __future__ import annotations
@@ -15,6 +15,18 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 __all__ = ["to_ui_graph"]
+
+TITLE_BY_ID = {
+    "control_chart": "Kontrol Kartı",
+    "i_chart": "Bireysel Değerler (I) Kartı",
+    "mr_chart": "Hareketli Aralık (MR) Kartı",
+    "xbar_chart": "X̄ (Ortalama) Kartı",
+    "r_chart": "R (Açıklık) Kartı",
+    "histogram": "Dağılım Histogramı",
+    "qq_plot": "Normal Olasılık Grafiği",
+    "trend": "Zaman Trendi",
+    "pareto": "Pareto Grafiği",
+}
 
 
 def _limit_rows(spec: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -86,7 +98,7 @@ def _control_chart_ui_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def to_ui_graph(motor_graph: dict) -> dict:
-    """Motor grafiğini UI spec'ine çevirir. Bilinmeyen tip -> olduğu gibi döner."""
+    """Motor grafiği UI spec'ine çevirir. Bilinmeyen tip -> olduğu gibi döner."""
 
     if not isinstance(motor_graph, dict):
         return motor_graph
@@ -95,14 +107,64 @@ def to_ui_graph(motor_graph: dict) -> dict:
     if not isinstance(spec, dict):
         return dict(motor_graph)
 
+    # title_tr: motor'dan gelirse kullan, yoksa id'den üret
+    title_tr = motor_graph.get("title_tr") or TITLE_BY_ID.get(motor_graph.get("id")) or TITLE_BY_ID.get(graph_type)
+
     if graph_type == "control_chart":
         ui_spec = _control_chart_ui_spec(spec)
     elif graph_type == "histogram":
-        # bins korunur; spec_limits varsa geçirilir (yoksa çağıran enjekte eder).
+        # bins: motor {start, end, count} -> UI {x0, x1, count}
         ui_spec = dict(spec)
+        raw_bins = ui_spec.get("bins") or []
+        ui_spec["bins"] = [
+            {
+                "x0": b.get("x0", b.get("start")),
+                "x1": b.get("x1", b.get("end")),
+                "count": b.get("count", 0),
+            }
+            for b in raw_bins
+            if isinstance(b, dict)
+        ]
+        # normal_curve: None ise alanı kaldır (undefined olsun, null değil).
+        nc = ui_spec.get("normal_curve")
+        if nc is None:
+            ui_spec.pop("normal_curve", None)
+        elif not isinstance(nc, list):
+            ui_spec["normal_curve"] = None
+
+        # spec_lines'i spec_limits'e çevir (usl, lsl, target, mean korunsun)
+        if "spec_lines" in ui_spec:
+            sl = ui_spec.pop("spec_lines")
+            if isinstance(sl, dict):
+                ui_spec["spec_limits"] = sl
+    elif graph_type == "qq_plot":
+        # Q-Q plot: points[{theoretical, observed}] -> {theoretical: [], sample: []}
+        points = spec.get("points") or []
+        theoretical = [p.get("theoretical") for p in points if p.get("theoretical") is not None]
+        sample = [p.get("observed") for p in points if p.get("observed") is not None]
+        ui_spec = {"theoretical": theoretical, "sample": sample}
+    elif graph_type == "trend":
+        # Trend: points[{index, value, violation_rules}] + center_line + trend_line -> UI format
+        points = spec.get("points") or []
+        ui_spec = {
+            "points": [{"x": p.get("index", i), "y": p.get("value")} for i, p in enumerate(points)],
+            "center_line": spec.get("center_line"),
+            "trend_line": spec.get("trend_line"),
+        }
+    elif graph_type == "group_boxplots":
+        # Boxplot: groups dizisindeki group -> name çevirisi
+        groups = spec.get("groups") or []
+        renamed = []
+        for g in groups:
+            gg = dict(g)
+            gg["name"] = gg.pop("group", gg.get("name"))
+            renamed.append(gg)
+        ui_spec = {"groups": renamed}
     else:
         return dict(motor_graph)
 
     ui = {k: v for k, v in motor_graph.items() if k != "spec"}
     ui["spec"] = ui_spec
+    if title_tr:
+        ui["title_tr"] = title_tr
     return ui

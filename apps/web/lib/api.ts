@@ -112,6 +112,7 @@ export interface AnalysisRequest {
   analysis_id: string;
   params: {
     value_column?: string;
+    group_column?: string;
     subgroup_size?: number;
     usl?: number;
     lsl?: number;
@@ -273,12 +274,16 @@ async function request<T>(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 60_000);
 
+  // duplex: 'half' is only valid for requests with a body (POST, PUT, PATCH)
+  const hasBody = init.body !== undefined && init.body !== null;
+  const fetchInit = {
+    ...init,
+    signal: controller.signal,
+    ...(hasBody ? { duplex: 'half' as const } : {}),
+  };
+
   try {
-    const response = await fetch(input, {
-      ...init,
-      signal: controller.signal,
-      duplex: 'half',
-    } as any);
+    const response = await fetch(input, fetchInit as any);
     clearTimeout(timeoutId);
     return handleResponse<T>(response);
   } catch (error) {

@@ -187,6 +187,7 @@ export default function DatasetPage({
           <AnalysisForm
             datasetId={dataset.dataset_id}
             catalog={catalog}
+            columns={dataset.columns}
             onRun={handleRun}
             isRunning={isRunning}
             error={null}

@@ -7,11 +7,13 @@ import {
   AnalysisCatalogCategory,
   AnalysisCatalogItem,
   AnalysisRequest,
+  ColumnInfo,
 } from '@/lib/api';
 
 interface AnalysisFormProps {
   datasetId: string;
   catalog: AnalysisCatalog;
+  columns?: ColumnInfo[];
   onRun: (req: AnalysisRequest) => void;
   isRunning: boolean;
   error: string | null;
@@ -21,6 +23,7 @@ interface AnalysisFormState {
   selectedCategoryId: string | null;
   selectedAnalysisId: string | null;
   valueColumn: string | null;
+  groupColumn: string | null;
   subgroupSize: string;
   usl: string;
   lsl: string;
@@ -39,6 +42,12 @@ function isNumericColumn(column: { dtype: string; name: string }): boolean {
   return column.dtype === 'numeric';
 }
 
+function isCategoricalOrBooleanColumn(
+  column: ColumnInfo
+): boolean {
+  return column.dtype === 'categorical' || column.dtype === 'boolean';
+}
+
 function needsSubgroupSize(analysisId: string): boolean {
   return analysisId === 'xbar_r_chart' || analysisId === 'quality_dashboard';
 }
@@ -50,6 +59,7 @@ function needsSpecLimits(analysisId: string): boolean {
 export function AnalysisForm({
   datasetId,
   catalog,
+  columns,
   onRun,
   isRunning,
   error,
@@ -58,19 +68,20 @@ export function AnalysisForm({
     selectedCategoryId: null,
     selectedAnalysisId: null,
     valueColumn: null,
+    groupColumn: null,
     subgroupSize: '1',
     usl: '',
     lsl: '',
     target: '',
   });
 
-  const numericColumns: { name: string; dtype: string }[] = [];
-
-  // Tüm kategorilerden kolonları toplayabiliriz, ancak formda veri yok.
-  // valueColumn için catalog üzerinden geçerli kolonları döndüren bir prop eksik,
-  // bu yüzden değer kolonu seçimi boş kalır ve kullanıcıya bilgi verilir.
-  // Gerçek kullanımda dataset'den numeric kolonlar geçilmelidir.
-  // Şimdilik valueColumn state'i tutulur.
+  // Değer kolonu: veri setindeki sayısal kolonlardan gelir.
+  const numericColumns: ColumnInfo[] = columns?.filter(
+    (c) => c.dtype === 'numeric'
+  ) ?? [];
+  const groupColumns: ColumnInfo[] = columns?.filter(
+    (c) => c.dtype === 'categorical' || c.dtype === 'boolean'
+  ) ?? [];
 
   const categories: AnalysisCatalogCategory[] = catalog.categories;
 
@@ -87,9 +98,29 @@ export function AnalysisForm({
   const showSubgroupSize = needsSubgroupSize(state.selectedAnalysisId ?? '');
   const showSpecLimits = needsSpecLimits(state.selectedAnalysisId ?? '');
 
+  const selectedAnalysisItem =
+    state.selectedAnalysisId !== null &&
+    selectedCategory !== null
+      ? selectedCategory.analyses.find(
+          (a) => a.id === state.selectedAnalysisId
+        ) ?? null
+      : null;
+
+  const requiresGroupColumn =
+    selectedAnalysisItem?.requires?.includes('group_column') ?? false;
+
+  const isTwoSampleT = selectedAnalysisItem?.id === 'two_sample_t';
+  const isOneWayANOVA = selectedAnalysisItem?.id === 'one_way_anova';
+
+  const hasEqualVarOption =
+    isTwoSampleT && selectedAnalysisItem?.optional?.includes('equal_var');
+  const hasPosthocOption =
+    isOneWayANOVA && selectedAnalysisItem?.optional?.includes('posthoc');
+
   const canRun =
     !!state.selectedAnalysisId &&
     !!state.valueColumn &&
+    (!requiresGroupColumn || !!state.groupColumn) &&
     (!showSubgroupSize || parseInt(state.subgroupSize, 10) > 0);
 
   const handleCategorySelect = useCallback(
@@ -110,6 +141,7 @@ export function AnalysisForm({
         ...prev,
         selectedAnalysisId: analysisId,
         valueColumn: null,
+        groupColumn: null,
       }));
     },
     []
@@ -143,6 +175,18 @@ export function AnalysisForm({
       value_column: state.valueColumn,
     };
 
+    if (requiresGroupColumn) {
+      params.group_column = state.groupColumn ?? '';
+    }
+
+    if (isTwoSampleT && hasEqualVarOption) {
+      params.equal_var = false; // varsayılan Welch
+    }
+
+    if (isOneWayANOVA && hasPosthocOption) {
+      params.posthoc = 'tukey'; // varsayılan
+    }
+
     if (showSubgroupSize) {
       params.subgroup_size = parseInt(state.subgroupSize, 10) || 1;
     }
@@ -164,6 +208,12 @@ export function AnalysisForm({
     datasetId,
     state.selectedAnalysisId,
     state.valueColumn,
+    requiresGroupColumn,
+    state.groupColumn,
+    isTwoSampleT,
+    hasEqualVarOption,
+    isOneWayANOVA,
+    hasPosthocOption,
     showSubgroupSize,
     state.subgroupSize,
     showSpecLimits,
@@ -277,6 +327,69 @@ export function AnalysisForm({
             </p>
           ) : null}
         </div>
+
+        {/* Grup Kolunu */}
+        {requiresGroupColumn ? (
+          <div>
+            <label htmlFor="group-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Grup Kolonu
+            </label>
+            <select
+              id="group-column"
+              value={state.groupColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, groupColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.groupColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+            }`}
+              aria-label="grup kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+                {groupColumns.length > 0 ? (
+                  groupColumns.map((col) => (
+                    <option key={col.name} value={col.name}>
+                      {col.name}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">Kolon bulunamadı</option>
+                )}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Grupları ayıran kategorik değişken (ör. vardiya, hat, makine)
+            </p>
+          </div>
+) : null}
+
+        {hasEqualVarOption && (
+          <div className="form-check mb-3">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="equal-var"
+              checked={false}
+              onChange={() => {}}
+              disabled={isRunning}
+            />
+            <label className="form-check-label text-sm text-slate-700" htmlFor="equal-var">
+              Varyanslar eşit (pooled t)
+            </label>
+          </div>
+        )}
+
+        {hasPosthocOption && (
+          <select
+            className={`w-full px-3 py-2 rounded-lg border border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              isRunning ? 'bg-slate-100 cursor-not-allowed border-slate-200' : ''
+            }`}
+            disabled={isRunning}
+          >
+            <option value="tukey">Tukey</option>
+            <option value="games_howell">Games-Howell</option>
+          </select>
+        )}
 
         {/* Alt grup boyu */}
         {showSubgroupSize && (

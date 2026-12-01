@@ -14,6 +14,7 @@ import { TrustCard } from '@/components/TrustCard';
 import { CheckList } from '@/components/CheckList';
 import { ChartRenderer } from '@/components/charts/ChartRenderer';
 import { formatNumber, formatPercent } from '@/lib/format';
+import { LABEL_TR } from '@/lib/labels';
 
 interface AnalysisPageProps {
   params: Promise<{ runId: string }>;
@@ -123,7 +124,7 @@ export default function AnalysisPage({
               className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
             >
               <h3 className="text-base font-semibold text-slate-900 mb-3">
-                {graph.title_tr}
+                {graph.title_tr ?? graph.id}
               </h3>
               <ChartRenderer graph={graph} />
             </section>
@@ -185,44 +186,50 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
   value: string;
 }> {
   const metrics: Array<{ label: string; value: string }> = [];
+  const seenSpecLimits = new Set<string>();
 
   // Grafik spec'lerinden sayısal değerleri çıkar
   for (const graph of result.graphs) {
     const spec = graph.spec as Record<string, unknown>;
     if (typeof spec.center === 'number') {
       metrics.push({
-        label: `${graph.title_tr} — Merkez`,
+        label: `${graph.title_tr ?? graph.id} — Merkez`,
         value: formatNumber(spec.center),
       });
     }
     if (typeof spec.ucl === 'number') {
       metrics.push({
-        label: `${graph.title_tr} — UCL`,
+        label: `${graph.title_tr ?? graph.id} — UCL`,
         value: formatNumber(spec.ucl),
       });
     }
     if (typeof spec.lcl === 'number') {
       metrics.push({
-        label: `${graph.title_tr} — LCL`,
+        label: `${graph.title_tr ?? graph.id} — LCL`,
         value: formatNumber(spec.lcl),
       });
     }
     if (typeof spec.sigma === 'number') {
       metrics.push({
-        label: `${graph.title_tr} — σ`,
+        label: `${graph.title_tr ?? graph.id} — σ`,
         value: formatNumber(spec.sigma),
       });
     }
     if (spec.spec_limits && typeof spec.spec_limits === 'object') {
       const sl = spec.spec_limits as { usl?: number; lsl?: number; target?: number };
-      if (typeof sl.usl === 'number') {
-        metrics.push({ label: 'USL', value: formatNumber(sl.usl) });
-      }
-      if (typeof sl.lsl === 'number') {
-        metrics.push({ label: 'LSL', value: formatNumber(sl.lsl) });
-      }
-      if (typeof sl.target === 'number') {
-        metrics.push({ label: 'Hedef', value: formatNumber(sl.target) });
+      // Aynı spec_limits'ten tekrarı engelle
+      const specKey = JSON.stringify(sl);
+      if (!seenSpecLimits.has(specKey)) {
+        seenSpecLimits.add(specKey);
+        if (typeof sl.usl === 'number') {
+          metrics.push({ label: 'USL', value: formatNumber(sl.usl) });
+        }
+        if (typeof sl.lsl === 'number') {
+          metrics.push({ label: 'LSL', value: formatNumber(sl.lsl) });
+        }
+        if (typeof sl.target === 'number') {
+          metrics.push({ label: 'Hedef', value: formatNumber(sl.target) });
+        }
       }
     }
   }
@@ -230,15 +237,16 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
   // Check'lerden p değerleri vb.
   for (const check of result.checks) {
     const ev = check.evidence as Record<string, unknown>;
+    const label = LABEL_TR[check.check] ?? check.check;
     if (typeof ev.p === 'number') {
       metrics.push({
-        label: `${check.check} — p`,
+        label: `${label} — p`,
         value: formatPercent(ev.p),
       });
     }
     if (typeof ev.stat === 'number') {
       metrics.push({
-        label: `${check.check} — istatistik`,
+        label: `${label} — istatistik`,
         value: formatNumber(ev.stat),
       });
     }

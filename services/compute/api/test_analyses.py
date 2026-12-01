@@ -38,12 +38,12 @@ def _run(dataset_id: str, analysis_id: str, **params):
 # --------------------------------------------------------------------------- #
 
 
-def test_catalog_three_categories_five_analyses():
+def test_catalog_three_categories_eight_analyses():
     r = client.get("/api/analyses/catalog")
     assert r.status_code == 200
     cats = r.json()["categories"]
     assert {c["id"] for c in cats} == {"spc", "capability", "basic"}
-    assert sum(len(c["analyses"]) for c in cats) == 5
+    assert sum(len(c["analyses"]) for c in cats) == 8
     for cat in cats:
         assert cat["name_tr"]
         for a in cat["analyses"]:
@@ -258,8 +258,8 @@ def test_to_ui_graph_flat_values_and_limits_form():
 
 
 def test_to_ui_graph_unknown_type_passthrough_and_empty_spec_safe():
-    trend = {"id": "trend", "type": "trend", "spec": {"a": 1}}
-    assert to_ui_graph(trend) == trend
+    unknown = {"id": "unknown", "type": "unknown_type", "spec": {"a": 1}}
+    assert to_ui_graph(unknown) == unknown
     empty = to_ui_graph({"id": "x", "type": "control_chart", "spec": {}})
     assert empty["spec"]["center"] is None
     assert empty["spec"]["series"] is None

@@ -23,6 +23,7 @@ from analyses.pipeline import attach_checks
 from analyses.spc.capability import capability_analysis
 from analyses.spc.control_charts import imr_chart, xbar_r_chart
 from analyses.spc.quality_dashboard import quality_dashboard
+from analyses.basic import two_sample_t, one_way_anova
 
 from api.graphs import to_ui_graph
 from api.storage import store
@@ -66,12 +67,30 @@ ANALYSIS_META: Dict[str, Dict[str, Any]] = {
         "requires": ["value_column"],
         "optional": ["usl", "lsl", "target"],
     },
+    "normality": {
+        "name_tr": "Normallik Testi",
+        "description_tr": "Anderson-Darling, Shapiro-Wilk, Ryan-Joiner normallik bataryası",
+        "requires": ["value_column"],
+        "optional": ["method", "alpha"],
+    },
+    "two_sample_t": {
+        "name_tr": "İki Örneklem t Testi",
+        "description_tr": "Welch/pooled iki örneklem t testi (varsayılan Welch)",
+        "requires": ["value_column", "group_column"],
+        "optional": ["equal_var", "alpha", "alternative"],
+    },
+    "one_way_anova": {
+        "name_tr": "Tek Yönlü ANOVA",
+        "description_tr": "Tek yönlü ANOVA + Tukey HSD / Games-Howell",
+        "requires": ["value_column", "group_column"],
+        "optional": ["alpha", "posthoc", "ci_level"],
+    },
 }
 
 _CATEGORIES = [
     ("spc", "Süreç Kontrolü", ["imr_chart", "xbar_r_chart", "quality_dashboard"]),
     ("capability", "Süreç Yeterliliği", ["capability"]),
-    ("basic", "Temel İstatistik", ["descriptive"]),
+    ("basic", "Temel İstatistik", ["descriptive", "normality", "two_sample_t", "one_way_anova"]),
 ]
 
 # quality_dashboard.decision'dan dışarı çıkacak 5 alan (sözleşme §2).
@@ -219,7 +238,7 @@ def _run_engine(analysis_id: str, values: np.ndarray, params: Dict[str, Any]) ->
 
 
 def _ui_graphs(engine_result: Dict[str, Any], params: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Motor grafiklerini UI'ye çevirir; spec_limits yoksa params'tan enjekte eder."""
+    """Motor grafiklerini UI'ye çevirir; spec_limits params'tan enjekte eder (öncelikli)."""
 
     spec_limits = {
         k: params[k] for k in ("usl", "lsl", "target") if params.get(k) is not None
@@ -228,7 +247,8 @@ def _ui_graphs(engine_result: Dict[str, Any], params: Dict[str, Any]) -> List[Di
     for g in engine_result.get("graphs") or []:
         ui = to_ui_graph(g)
         spec = ui.get("spec") if isinstance(ui, dict) else None
-        if isinstance(spec, dict) and not spec.get("spec_limits") and spec_limits:
+        if isinstance(spec, dict) and spec_limits:
+            # params'tan gelen spec_limits her zaman öncelikli; motor/önceki değerleri ezer
             spec["spec_limits"] = dict(spec_limits)
         graphs.append(ui)
     return graphs
@@ -307,11 +327,140 @@ def run_analysis(body: RunRequest):
             "önce veri yükleyin (sonuçlar 1 saat saklanır).",
         )
 
-    try:
-        values = _column_values(dataset, body.params["value_column"])
-        engine_result = _run_engine(body.analysis_id, values, body.params)
-    except ValueError as exc:
-        return _error(422, "ANALYSIS_FAILED", str(exc))
+    # Grup sütunları ile iki örneklem t testi ve tek yönlü ANOVA için
+    # veri setinden grupları çıkar
+    groups = None
+    if body.analysis_id == "two_sample_t" and body.params.get("group_column"):
+        gc = body.params["group_column"]
+        vc = body.params["value_column"]
+        # Veriyi çıkar: hem df hem de Dataset.columns destekle
+        raw_vals = None
+        raw_grps = None
+        df = getattr(dataset, "df", None)
+        if df is not None and hasattr(df, "columns") and gc in df.columns and vc in df.columns:
+            raw_vals = df[vc].values.astype(float)
+            raw_grps = df[gc].values
+        else:
+            # Dataset.columns veya dict payload
+            cols = getattr(dataset, "columns", None)
+            if cols is not None and isinstance(cols, list):
+                gc_col = next((c for c in cols if getattr(c, "name", None) == gc), None)
+                vc_col = next((c for c in cols if getattr(c, "name", None) == vc), None)
+                if gc_col and vc_col:
+                    raw_vals = np.array([float(v) for v in vc_col.values], dtype=float)
+                    raw_grps = gc_col.values
+            elif isinstance(dataset, dict):
+                columns = dataset.get("columns", [])
+                gc_col = next((c for c in columns if c.get("name") == gc), None)
+                vc_col = next((c for c in columns if c.get("name") == vc), None)
+                if gc_col and vc_col:
+                    raw_vals = np.array([float(v) for v in vc_col.get("values", [])], dtype=float)
+                    raw_grps = np.array([float(v) for v in gc_col.get("values", [])], dtype=float)
+                else:
+                    return _error(400, "MISSING_PARAM",
+                                  f"'{gc}' veya '{vc}' kolonu veri setinde bulunamadı.")
+            else:
+                return _error(400, "MISSING_PARAM",
+                              "Veri setinden grup sütunu alınamadı.")
+
+        if raw_vals is not None and raw_grps is not None:
+            mask = ~np.isnan(raw_vals)
+            if raw_grps.dtype == object or raw_grps.dtype == str or \
+               (hasattr(raw_grps, 'dtype') and raw_grps.dtype == object):
+                # String group values - convert mask safely
+                try:
+                    mask = mask & ~np.isnan(raw_grps.astype(float))
+                except (ValueError, TypeError):
+                    # If conversion fails, just use original mask
+                    pass
+            else:
+                mask = mask & ~np.isnan(raw_grps.astype(float))
+            vals = raw_vals[mask]
+            grps = raw_grps[mask]
+            groups = {}
+            for val, grp in zip(vals, grps):
+                groups.setdefault(str(grp), []).append(float(val))
+        else:
+            return _error(400, "MISSING_PARAM",
+                          "Veri setinden grup sütunu veya değer sütunu alınamadı.")
+
+        if len(groups) != 2:
+            return _error(400, "INVALID_GROUPS",
+                          "t testi için grup sayısı tam 2 olmalı.")
+        keys = list(groups.keys())
+        x = np.array(groups[keys[0]])
+        y = np.array(groups[keys[1]])
+        equal_var = body.params.get("equal_var", False)
+        engine_result = two_sample_t(x, y, equal_var=equal_var,
+                                     alpha=body.params.get("alpha", 0.05))
+    elif body.analysis_id == "one_way_anova" and body.params.get("group_column"):
+        gc = body.params["group_column"]
+        vc = body.params["value_column"]
+        # Veriyi çıkar: hem df hem de Dataset.columns destekle
+        raw_vals = None
+        raw_grps = None
+        df = getattr(dataset, "df", None)
+        if df is not None and hasattr(df, "columns") and gc in df.columns and vc in df.columns:
+            raw_vals = df[vc].values.astype(float)
+            raw_grps = df[gc].values
+        else:
+            # Dataset.columns veya dict payload
+            cols = getattr(dataset, "columns", None)
+            if cols is not None and isinstance(cols, list):
+                gc_col = next((c for c in cols if getattr(c, "name", None) == gc), None)
+                vc_col = next((c for c in cols if getattr(c, "name", None) == vc), None)
+                if gc_col and vc_col:
+                    raw_vals = np.array([float(v) for v in vc_col.values], dtype=float)
+                    raw_grps = gc_col.values
+                else:
+                    return _error(400, "MISSING_PARAM",
+                                  f"'{gc}' veya '{vc}' kolonu veri setinde bulunamadı.")
+                # Veri setinden grup sütunu alınamadı.
+            elif isinstance(dataset, dict):
+                columns = dataset.get("columns", [])
+                gc_col = next((c for c in columns if c.get("name") == gc), None)
+                vc_col = next((c for c in columns if c.get("name") == vc), None)
+                if gc_col and vc_col:
+                    raw_vals = np.array([float(v) for v in vc_col.get("values", [])], dtype=float)
+                    raw_grps = np.array([float(v) for v in gc_col.get("values", [])], dtype=float)
+                else:
+                    return _error(400, "MISSING_PARAM",
+                                  f"'{gc}' veya '{vc}' kolonu veri setinde bulunamadı.")
+            else:
+                return _error(400, "MISSING_PARAM",
+                              "Veri setinden grup sütunu alınamadı.")
+
+        if raw_vals is not None and raw_grps is not None:
+            mask = ~np.isnan(raw_vals)
+            if raw_grps.dtype == object or raw_grps.dtype == str or \
+               (hasattr(raw_grps, 'dtype') and raw_grps.dtype == object):
+                try:
+                    mask = mask & ~np.isnan(raw_grps.astype(float))
+                except (ValueError, TypeError):
+                    pass
+            else:
+                mask = mask & ~np.isnan(raw_grps.astype(float))
+            vals = raw_vals[mask]
+            grps = raw_grps[mask]
+            groups = {}
+            for val, grp in zip(vals, grps):
+                groups.setdefault(str(grp), []).append(float(val))
+        else:
+            return _error(400, "MISSING_PARAM",
+                          "Veri setinden grup sütunu veya değer sütunu alınamadı.")
+
+        if len(groups) < 2:
+            return _error(400, "INVALID_GROUPS",
+                          "ANOVA için en az 2 grup olmalı.")
+        engine_result = one_way_anova(groups, alpha=body.params.get("alpha", 0.05),
+                                      posthoc=body.params.get("posthoc", "tukey"))
+    else:
+        # normality, descriptive ve diğer tek değerli analizler
+        try:
+            values = _column_values(dataset, body.params["value_column"])
+            engine_result = _run_engine(body.analysis_id, values, body.params)
+        except ValueError as exc:
+            return _error(422, "ANALYSIS_FAILED", str(exc))
 
     result = {
         "run_id": None,

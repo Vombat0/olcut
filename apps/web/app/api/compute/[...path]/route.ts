@@ -24,6 +24,7 @@ async function forwardRequest(
   path: string
 ): Promise<NextResponse> {
   const url = buildUrl(path);
+  console.log('[proxy] Forwarding', req.method, '->', url);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 60_000);
 
@@ -42,19 +43,18 @@ async function forwardRequest(
       headers[lower] = value;
     });
 
+    const method = req.method?.toUpperCase();
+    const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
     const init: RequestInit = {
       method: req.method,
       headers,
       signal: controller.signal,
-    } as RequestInit & { duplex?: any };
-    (init as any).duplex = 'half';
+      ...(hasBody ? { duplex: 'half' as const, body: req.body } : {}),
+    };
 
-    const method = req.method?.toUpperCase();
-    if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
-      init.body = req.body;
-    }
-
+    console.log('[proxy] Fetching...');
     const computeRes = await fetch(url, init);
+    console.log('[proxy] Response:', computeRes.status);
     clearTimeout(timeoutId);
 
     const responseHeaders: Record<string, string> = {};

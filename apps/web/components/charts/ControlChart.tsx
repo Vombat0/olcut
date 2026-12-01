@@ -261,7 +261,7 @@ export function ControlChart({
                   className="fill-danger stroke-white"
                   strokeWidth="2"
                 >
-                  <title>{violation.label_tr}</title>
+                  <title>{violation.label_tr ?? 'Bilinmeyen ihlal'}</title>
                 </circle>
               ))}
             </g>

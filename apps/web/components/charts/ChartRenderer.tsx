@@ -4,6 +4,9 @@ import { ControlChart, type ControlChartProps } from './ControlChart';
 import { Histogram, type HistogramProps } from './Histogram';
 import { ParetoChart, type ParetoChartProps } from './ParetoChart';
 import { ScatterPlot, type ScatterPlotProps } from './ScatterPlot';
+import { QQPlot, type QQPlotProps } from './QQPlot';
+import { TrendChart, type TrendChartProps } from './TrendChart';
+import { BoxPlotChart, type BoxPlotChartProps } from './BoxPlotChart';
 
 export interface ChartGraph {
   id: string;
@@ -24,7 +27,7 @@ function hasOnlyNumbers(value: unknown): boolean {
   return (
     isRecord(value) &&
     Object.values(value).every(
-      (item) => item === undefined || typeof item === 'number',
+      (item) => item === undefined || item === null || typeof item === 'number',
     )
   );
 }
@@ -51,7 +54,7 @@ function isControlChartSpec(value: unknown): value is ControlChartProps['spec'] 
           isRecord(item) &&
           typeof item.index === 'number' &&
           typeof item.rule === 'number' &&
-          typeof item.label_tr === 'string',
+          (typeof item.label_tr === 'string' || item.label_tr === undefined),
       )
     ) {
       return false;
@@ -75,7 +78,7 @@ function isHistogramSpec(value: unknown): value is HistogramProps['spec'] {
     return false;
   }
   if (value.spec_limits !== undefined && !hasOnlyNumbers(value.spec_limits)) return false;
-  if (value.normal_curve !== undefined) {
+  if (value.normal_curve !== undefined && value.normal_curve !== null) {
     if (
       !Array.isArray(value.normal_curve) ||
       !value.normal_curve.every(
@@ -159,6 +162,18 @@ export function ChartRenderer({ graph }: { graph: ChartGraph }) {
         <ScatterPlot spec={graph.spec} title={graph.title_tr} />
       ) : (
         <InvalidGraph message="Dağılım grafiği verisi geçersiz." />
+      );
+    case 'qq_plot':
+      return (
+        <QQPlot spec={graph.spec as QQPlotProps['spec']} height={600} title={graph.title_tr} />
+      );
+    case 'trend':
+      return (
+        <TrendChart spec={graph.spec as TrendChartProps['spec']} height={600} title={graph.title_tr} />
+      );
+    case 'boxplot':
+      return (
+        <BoxPlotChart spec={graph.spec as BoxPlotChartProps['spec']} height={600} title={graph.title_tr} />
       );
     default:
       return <InvalidGraph message={`Desteklenmeyen grafik türü: ${graph.type}`} />;

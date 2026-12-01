@@ -2,6 +2,24 @@
 
 import { formatNumber } from '../lib/format';
 
+const LABEL_TR: Record<string, string> = {
+  process_stability: 'Süreç Kararlılığı',
+  outliers: 'Aykırı Değerler',
+  capability_normality: 'Normallik (Yeterlilik)',
+  constant_column: 'Sabit Sütun',
+  missing_data: 'Eksik Veri',
+  sample_size: 'Örneklem Büyüklüğü',
+  subgroup_size: 'Alt Grup Büyüklüğü',
+  normality: 'Normallik',
+  equal_variance: 'Eşit Varyans',
+  influential_points: 'Etkili Gözlemler',
+  linearity: 'Doğrusallık',
+  multicollinearity: 'Çoklu Doğrusallık',
+  independence_note: 'Bağımsızlık',
+  expected_frequency: 'Beklenen Frekans',
+  duplicate_rows: 'Tekrar Eden Satırlar',
+};
+
 export interface CheckListItem {
   check: string;
   status: string;
@@ -96,7 +114,7 @@ export function CheckList({ checks }: CheckListProps) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                        {check.check}
+                        {LABEL_TR[check.check] ?? check.check}
                       </span>
                       <span className="sr-only">{style.label}</span>
                     </div>
