@@ -2,18 +2,18 @@ FROM python:3.12-slim
 
 WORKDIR /srv/compute
 
-# Install Python dependencies (cache-friendly layer)
-COPY requirements.txt .
+# Build context = repo kökü (Koyeb varsayılanı). Kaynaklar services/compute/ altında,
+# hedefler paket yapısını KORUR (from api import ... için ./api/ kalmalı).
+COPY services/compute/requirements.txt .
 ENV PIP_NO_CACHE_DIR=1
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy Python source code (excluding test files — explicit directories)
 COPY services/compute/main.py .
-COPY services/compute/api .
-COPY services/compute/analyses .
-COPY services/compute/rules .
-COPY services/compute/data .
-COPY services/compute/project .
+COPY services/compute/api ./api/
+COPY services/compute/analyses ./analyses/
+COPY services/compute/rules ./rules/
+COPY services/compute/data ./data/
+COPY services/compute/project ./project/
 
 EXPOSE 8000
 
