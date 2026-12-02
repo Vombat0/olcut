@@ -240,7 +240,7 @@ async function request<T>(
   init: RequestInit
 ): Promise<T> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 60_000);
+  const timeoutId = setTimeout(() => controller.abort(), 300_000);
 
   // duplex: 'half' is only valid for requests with a body (POST, PUT, PATCH)
   const hasBody = init.body !== undefined && init.body !== null;
