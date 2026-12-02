@@ -133,17 +133,26 @@ export async function installPyodideTransport(): Promise<void> {
 
   // 1. Pyodide CDN yükle (v0.28.3 -> fallback v0.27.7)
   const versions = ['v0.28.3', 'v0.27.7'];
-  let pyodideModule: any = null;
+
+  // pyodide.js klasik (UMD) bir script'tir — ESM import() ile olmaz;
+  // <script> etiketiyle yükle ve window.loadPyodide global'ini kullan.
+  const injectScript = (src: string) =>
+    new Promise<void>((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = src;
+      tag.onload = () => resolve();
+      tag.onerror = () => reject(new Error('script yüklenemedi: ' + src));
+      document.head.appendChild(tag);
+    });
 
   for (const ver of versions) {
     const indexURL = `https://cdn.jsdelivr.net/pyodide/${ver}/full/`;
     try {
-      // HEAD ile varlık kontrolü
-      const headRes = await fetch(`${indexURL}pyodide.js`, { method: 'HEAD' });
-      if (!headRes.ok) throw new Error(`${ver} not found`);
-
-      // Dynamic import için global loadPyodide
-      const { loadPyodide } = await import(/* webpackIgnore: true */ `${indexURL}pyodide.js`);
+      await injectScript(`${indexURL}pyodide.js`);
+      const loadPyodide = (window as any).loadPyodide;
+      if (typeof loadPyodide !== 'function') {
+        throw new Error(`${ver}: window.loadPyodide yok`);
+      }
       pyodideInstance = await loadPyodide({ indexURL });
       break;
     } catch (e) {
