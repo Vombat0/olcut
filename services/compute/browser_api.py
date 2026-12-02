@@ -120,8 +120,13 @@ def dispatch(command: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         return {"error": f"İç hata: {str(e)}", "code": "INTERNAL_ERROR"}
 
 
-def dispatch_json(command: str, payload: Dict[str, Any]) -> str:
-    """dispatch + JSON string (NaN/inf güvenli)."""
+def dispatch_json(command: str, payload) -> str:
+    """dispatch + JSON string (NaN/inf güvenli).
+
+    payload: dict VEYA JSON-string (Pyodide köprüsü string gönderir).
+    """
+    if isinstance(payload, str):
+        payload = json.loads(payload) if payload.strip() else {}
     return _json_dumps_safe(dispatch(command, payload))
 
 

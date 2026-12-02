@@ -263,7 +263,7 @@ mkdir_tree('/engine')
     await pyodideInstance.runPythonAsync(`
 import sys
 sys.path.insert(0, '/engine')
-import browser_api
+from browser_api import dispatch_json
 `);
   } catch (e) {
     const err = new Error(`browser_api import edilemedi: ${(e as Error).message}`);

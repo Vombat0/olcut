@@ -219,3 +219,25 @@ class TestBrowserAPI:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+class TestDispatchJsonPayloadForms:
+    def test_dispatch_json_accepts_json_string_payload(self):
+        # Pyodide köprüsü payload'ı JSON-string olarak gönderir
+        up = json.loads(dispatch_json(
+            "upload_dataset",
+            json.dumps({"filename": "o.csv", "content_base64": _read_b64(TURKISH_CSV)}),
+        ))
+        assert "dataset_id" in up
+        run = json.loads(dispatch_json(
+            "run_analysis",
+            json.dumps({
+                "dataset_id": up["dataset_id"],
+                "analysis_id": "descriptive",
+                "params": {"value_column": "cap_mm"},
+            }),
+        ))
+        assert run["status"] == "ok"
+
+    def test_dispatch_json_empty_string_payload(self):
+        health = json.loads(dispatch_json("health", ""))
+        assert health["status"] == "ok"
