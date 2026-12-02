@@ -140,7 +140,7 @@ def _sigma_within_from_subgroups(
 def _ad_test(arr: np.ndarray) -> Tuple[Optional[float], Optional[float]]:
     """Anderson-Darling normallik testi → (istatistik, p-değeri).
 
-    statsmodels ``normal_ad`` (D'Agostino yaklaşımı) kullanılır;
+    Saf-Python ``normal_ad`` (statsmodels birebir replikası) kullanılır;
     başarısızlıkta scipy ``anderson`` kritik değerleriyle sınırlandırılmış
     p tahminine düşer (capability.md §2.2). Sabit veride (s=0) test
     tanımsızdır → (None, None).
@@ -151,7 +151,7 @@ def _ad_test(arr: np.ndarray) -> Tuple[Optional[float], Optional[float]]:
     if float(np.std(arr, ddof=1)) == 0.0:
         return None, None  # sabit veri — test tanımsız
     try:
-        from statsmodels.stats.diagnostic import normal_ad
+        from analyses._fallbacks import normal_ad
 
         stat, p = normal_ad(arr)
         if not np.isfinite(stat) or not np.isfinite(p):

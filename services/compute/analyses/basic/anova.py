@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy import stats as sps
-from statsmodels.stats.multicomp import pairwise_tukeyhsd
+from analyses._fallbacks import pairwise_tukeyhsd
 
 from rules.assumptions import check_missing_data
 from rules.check import (
