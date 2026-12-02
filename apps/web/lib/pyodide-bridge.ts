@@ -199,7 +199,8 @@ def mkdir_tree(path):
 mkdir_tree('/engine')
 `);
 
-    // Her .py dosyasını indir ve yaz
+    // Her .py dosyasını indir ve yaz (alt dizinler için mkdirTree zorunlu —
+    // Emscripten FS yalnızca parent varsa yazar, yoksa ham ENOENT fırlatır)
     for (const relPath of manifest.files) {
       if (!relPath.endsWith('.py')) continue;
       const fileUrl = `${SPACE_PREFIX}/engine/${relPath}`;
@@ -209,11 +210,20 @@ mkdir_tree('/engine')
         continue;
       }
       const text = await fileRes.text();
-      // FS.writeFile ile yaz
-      await pyodideInstance.FS.writeFile(`/engine/${relPath}`, text, { encoding: 'utf8' });
+      if (relPath.includes('/')) {
+        const parent = '/engine/' + relPath.split('/').slice(0, -1).join('/');
+        try {
+          pyodideInstance.FS.mkdirTree(parent);
+        } catch {
+          /* zaten var */
+        }
+      }
+      pyodideInstance.FS.writeFile(`/engine/${relPath}`, text);
     }
+    console.log(`engine: ${manifest.files.length} dosya FS'ye yazıldı`);
   } catch (e) {
-    const err = new Error(`Engine dosyaları yüklenemedi: ${(e as Error).message}`);
+    const detail = e instanceof Error ? e.stack || e.message : String(e);
+    const err = new Error(`Engine dosyaları yüklenemedi: ${detail}`);
     emitStatus('error', err.message);
     rejectReady?.(err);
     throw err;
