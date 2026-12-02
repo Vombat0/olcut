@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 
 import {
   AnalysisResult,
@@ -17,6 +18,15 @@ import { formatNumber, formatPercent } from '@/lib/format';
 import { LABEL_TR } from '@/lib/labels';
 
 export default function AnalysisViewPage() {
+  // useSearchParams export/prerender için Suspense sınırı gerektirir
+  return (
+    <Suspense fallback={<div className="p-8 text-gray-500">Yükleniyor…</div>}>
+      <AnalysisViewInner />
+    </Suspense>
+  );
+}
+
+function AnalysisViewInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const runId = searchParams.get('run');

@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 
 import {
   AnalysisCatalog,
@@ -15,6 +16,15 @@ import { WorksheetPreview } from '@/components/WorksheetPreview';
 import { getCatalog, getDataset, runAnalysis } from '@/lib/api';
 
 export default function DatasetViewPage() {
+  // useSearchParams export/prerender için Suspense sınırı gerektirir
+  return (
+    <Suspense fallback={<div className="p-8 text-gray-500">Yükleniyor…</div>}>
+      <DatasetViewInner />
+    </Suspense>
+  );
+}
+
+function DatasetViewInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const datasetId = searchParams.get('dataset');
