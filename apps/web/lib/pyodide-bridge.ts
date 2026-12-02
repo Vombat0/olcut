@@ -43,6 +43,21 @@ export function getEngineStatus(): EngineStatus {
   return currentStatus;
 }
 
+// Köprü hazır değilken gelen istek: yüklemeyi başlat, hazır olınca yönlendir.
+// transport.ts'nin HF-static varsayılanı bunu çağırır — böylece loader'ın
+// mount edilmesiyle ilk istek arasındaki yarışta bile fetch'e düşülmez.
+export async function bridgeRequest(
+  input: RequestInfo,
+  init?: RequestInit
+): Promise<Response> {
+  void installPyodideTransport().catch(() => {
+    /* hata emitStatus/rejectReady üzerinden kuyruğa ulaşır */
+  });
+  await getReadyPromise();
+  if (!routedTransport) throw new Error('Motor hazır ama transport kurulmadı');
+  return routedTransport(input, init);
+}
+
 // Kuyruk mekanizması: motor hazır olana kadar gelen istekler bekler
 let pyodideReady: Promise<void> | null = null;
 let pyodideInstance: any = null;
