@@ -2,7 +2,17 @@
 
 **Web tabanlı istatistiksel süreç kontrolü (SPC) ve kalite analizi platformu**
 
-Minitab'in açık kaynak alternatifi. Kalite ve üretim mühendislerinin kolayca istatistiksel kontrol kartları, yetkinlik analizleri ve kalite panoları oluşturabilmesi için tasarlandı.
+Kalite ve üretim mühendislerinin kolayca istatistiksel kontrol kartları, yetkinlik analizleri ve kalite panoları oluşturabilmesi için tasarlandı.
+
+> **🌐 Canlı demo:** https://huggingface.co/spaces/Vombat1/olcut
+> Analiz motoru (Python/NumPy/SciPy) **tarayıcıda WebAssembly (Pyodide) ile çalışır** —
+> veriniz hiçbir sunucuya yüklenmez. Kurulum yok, hesap yok, ücret yok.
+
+## Mimari
+
+- **Hugging Face Static Space** — statik site (Next.js export) + tarayıcı-içi motor
+- **Pyodide köprüsü** — `lib/api.ts` fetch'leri WASM Python `dispatch_json()` facade'ine yönlenir
+- **Sunucu modu (alternatif)** — Next.js standalone + FastAPI (`services/compute`), aynı çekirdek: `api/core.py`
 
 ## Özellikler
 
