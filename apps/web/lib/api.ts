@@ -229,10 +229,9 @@ function getBaseTransport(): ((input: RequestInfo, init: RequestInit) => Promise
     const transport = getTransport();
     return (input: RequestInfo, init: RequestInit): Promise<Response> => transport(input, init);
   }
-  // Server: use direct fetch into /api/compute proxy
+  // Server: input zaten BASE ('/api/compute') dahil — doğrudan proxy'ye git
   return async (input: RequestInfo, init: RequestInit): Promise<Response> => {
-    const url = typeof input === 'string' ? `${BASE}${input.startsWith('/') ? input.slice(1) : input}` : `${BASE}${String(input).startsWith('/') ? String(input).slice(1) : String(input)}`;
-    return fetch(url, init);
+    return fetch(typeof input === 'string' ? input : String(input), init);
   };
 }
 

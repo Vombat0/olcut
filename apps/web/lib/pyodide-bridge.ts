@@ -48,6 +48,8 @@ let pyodideReady: Promise<void> | null = null;
 let pyodideInstance: any = null;
 let resolveReady: (() => void) | null = null;
 let rejectReady: ((err: Error) => void) | null = null;
+let routedTransport: ((input: RequestInfo, init?: RequestInit) => Promise<Response>) | null = null;
+let installInFlight = false;
 
 function getReadyPromise(): Promise<void> {
   if (pyodideReady) return pyodideReady;
@@ -123,7 +125,19 @@ export async function installPyodideTransport(): Promise<void> {
   if (typeof window === 'undefined') return;
 
   // Zaten yüklüyse tekrar yükleme
-  if (pyodideInstance) return;
+  if (routedTransport) return;
+  if (installInFlight) {
+    await getReadyPromise();
+    return;
+  }
+  installInFlight = true;
+
+  // t=0 kuyruk transport'u: motor indirilirken gelen istekler burada bekler,
+  // hazır olunca routedTransport üzerinden yürür (varsayılan fetch'e DÜŞMEZ)
+  setTransport(async (input, init) => {
+    await getReadyPromise();
+    return routedTransport!(input, init);
+  });
 
   // SPACE_PREFIX: /spaces/owner/space-name formatında
   const match = location.pathname.match(/^\/spaces\/[^/]+\/[^/]+/);
@@ -334,7 +348,8 @@ import browser_api
     });
   };
 
-  // Transport'ı kur
+  // Transport'ı kur — kuyruk artık bu transport'a yönlenir
+  routedTransport = transport;
   setTransport(transport);
   (window as any).__OLCUT_TRANSPORT__ = transport;
 

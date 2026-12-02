@@ -4,9 +4,9 @@ export type Transport = (input: RequestInfo, init?: RequestInit) => Promise<Resp
 
 export function getTransport(): Transport {
   return async (input: RequestInfo, init?: RequestInit): Promise<Response> => {
-    const BASE = '/api/compute';
-    const url = typeof input === 'string' ? `${BASE}${input.startsWith('/') ? input.slice(1) : input}` : `${BASE}${String(input).startsWith('/') ? String(input).slice(1) : String(input)}`;
-    return fetch(url, init || {});
+    // Çağıranlar path'i zaten BASE ('/api/compute') dahil veriyor —
+    // burada BASE EKLEMEK çift önek yaratır (/api/compute/api/compute/...)
+    return fetch(typeof input === 'string' ? input : String(input), init || {});
   };
 }
 
