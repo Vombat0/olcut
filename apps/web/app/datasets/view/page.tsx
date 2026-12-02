@@ -1,7 +1,7 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
   AnalysisCatalog,
@@ -14,13 +14,10 @@ import { AnalysisForm } from '@/components/AnalysisForm';
 import { WorksheetPreview } from '@/components/WorksheetPreview';
 import { getCatalog, getDataset, runAnalysis } from '@/lib/api';
 
-export default function DatasetPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default function DatasetViewPage() {
   const router = useRouter();
-  const { id } = use(params); // Next.js 15 params is a Promise
+  const searchParams = useSearchParams();
+  const datasetId = searchParams.get('dataset');
 
   const [dataset, setDataset] = useState<DatasetUpload | null>(null);
   const [catalog, setCatalog] = useState<AnalysisCatalog | null>(null);
@@ -31,8 +28,12 @@ export default function DatasetPage({
     let cancelled = false;
 
     async function load() {
+      if (!datasetId) {
+        router.push('/');
+        return;
+      }
       try {
-        const [ds, cat] = await Promise.all([getDataset(id), getCatalog()]);
+        const [ds, cat] = await Promise.all([getDataset(datasetId), getCatalog()]);
         if (cancelled) return;
         setDataset(ds);
         setCatalog(cat);
@@ -51,7 +52,7 @@ export default function DatasetPage({
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [datasetId]);
 
   const numericColumns: ColumnInfo[] = dataset?.columns.filter(
     (c: ColumnInfo) => c.dtype === 'numeric'
@@ -62,7 +63,7 @@ export default function DatasetPage({
     setError(null);
     runAnalysis(req)
       .then((result: AnalysisResult) => {
-        router.push(`/analyses/${result.run_id}`);
+        router.push(`/analyses/view/?run=${result.run_id}`);
       })
       .catch((err: any) => {
         setIsRunning(false);

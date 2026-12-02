@@ -14,7 +14,7 @@ export function MainLayout({ children }: MainLayoutProps) {
             <ul className="flex space-x-4">
               <li><a href="/" className="hover:underline">Ana Sayfa</a></li>
               <li><a href="/worksheet" className="hover:underline">Worksheet</a></li>
-              <li><a href="/analyses" className="hover:underline">Analizler</a></li>
+              <li><a href="/analyses/view" className="hover:underline">Analizler</a></li>
             </ul>
           </nav>
         </div>

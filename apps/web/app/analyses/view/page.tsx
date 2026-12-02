@@ -1,7 +1,7 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
   AnalysisResult,
@@ -16,15 +16,10 @@ import { ChartRenderer } from '@/components/charts/ChartRenderer';
 import { formatNumber, formatPercent } from '@/lib/format';
 import { LABEL_TR } from '@/lib/labels';
 
-interface AnalysisPageProps {
-  params: Promise<{ runId: string }>;
-}
-
-export default function AnalysisPage({
-  params,
-}: AnalysisPageProps) {
+export default function AnalysisViewPage() {
   const router = useRouter();
-  const { runId } = use(params);
+  const searchParams = useSearchParams();
+  const runId = searchParams.get('run');
 
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +29,10 @@ export default function AnalysisPage({
     let cancelled = false;
 
     async function load() {
+      if (!runId) {
+        router.push('/');
+        return;
+      }
       try {
         const data = await getAnalysis(runId);
         if (cancelled) return;

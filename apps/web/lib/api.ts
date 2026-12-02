@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { getTransport } from './transport';
+
 export const COMPUTE_API_URL = process.env.COMPUTE_API_URL || 'http://localhost:8000';
 const BASE = '/api/compute';
 
@@ -15,53 +17,6 @@ export class ApiError extends Error {
     this.messageTr = messageTr;
     this.status = status;
   }
-}
-
-function pathToComputePath(path: string[]): string {
-  return path.join('/');
-}
-
-async function handleResponse<T>(response: Response): Promise<T> {
-  const contentType = response.headers.get('content-type') || '';
-
-  if (!response.ok) {
-    let code = 'HTTP_ERROR';
-    let messageTr = 'Bir hata oluştu.';
-
-    if (contentType.includes('application/json')) {
-      try {
-        const body = await response.json();
-        code = (body as any)?.error?.code ?? code;
-        messageTr = (body as any)?.error?.message_tr ?? messageTr;
-      } catch {
-        // body okunamadı, varsayılan değerler kullanılır
-      }
-    } else {
-      try {
-        messageTr = await response.text();
-      } catch {
-        // yoksay
-      }
-    }
-
-    throw new ApiError({ code, messageTr, status: response.status });
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  if (contentType.includes('application/json')) {
-    return response.json();
-  }
-
-  const text = await response.text();
-  return text as unknown as T;
-}
-
-function computeUrl(pathSegments: string[]): string {
-  const p = pathToComputePath(pathSegments);
-  return `${COMPUTE_API_URL.replace(/\/$/, '')}/${p.replace(/^\//, '')}`;
 }
 
 export interface ColumnInfo {
@@ -267,6 +222,20 @@ export interface HealthResponse {
   analyses: number;
 }
 
+// Transport abstraction: client-side uses getTransport(), server-side uses direct fetch
+function getBaseTransport(): ((input: RequestInfo, init: RequestInit) => Promise<Response>) {
+  if (typeof window !== 'undefined') {
+    // Client: use the configured transport (can be overridden via __OLCUT_TRANSPORT__)
+    const transport = getTransport();
+    return (input: RequestInfo, init: RequestInit): Promise<Response> => transport(input, init);
+  }
+  // Server: use direct fetch into /api/compute proxy
+  return async (input: RequestInfo, init: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? `${BASE}${input.startsWith('/') ? input.slice(1) : input}` : `${BASE}${String(input).startsWith('/') ? String(input).slice(1) : String(input)}`;
+    return fetch(url, init);
+  };
+}
+
 async function request<T>(
   input: RequestInfo | URL,
   init: RequestInit
@@ -282,8 +251,12 @@ async function request<T>(
     ...(hasBody ? { duplex: 'half' as const } : {}),
   };
 
+  // URL'yi string'e çevirerek RequestInfo yapılandırması
+  const normalizedInput = typeof input === 'string' ? input : String(input);
+
   try {
-    const response = await fetch(input, fetchInit as any);
+    const transport = getBaseTransport();
+    const response = await transport(normalizedInput, fetchInit as any);
     clearTimeout(timeoutId);
     return handleResponse<T>(response);
   } catch (error) {
@@ -315,6 +288,44 @@ async function request<T>(
       status: 0,
     });
   }
+}
+
+async function handleResponse<T>(response: Response): Promise<T> {
+  const contentType = response.headers.get('content-type') || '';
+
+  if (!response.ok) {
+    let code = 'HTTP_ERROR';
+    let messageTr = 'Bir hata oluştu.';
+
+    if (contentType.includes('application/json')) {
+      try {
+        const body = await response.json();
+        code = (body as any)?.error?.code ?? code;
+        messageTr = (body as any)?.error?.message_tr ?? messageTr;
+      } catch {
+        // body okunamadı, varsayılan değerler kullanılır
+      }
+    } else {
+      try {
+        messageTr = await response.text();
+      } catch {
+        // yoksay
+      }
+    }
+
+    throw new ApiError({ code, messageTr, status: response.status });
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  if (contentType.includes('application/json')) {
+    return response.json();
+  }
+
+  const text = await response.text();
+  return text as unknown as T;
 }
 
 export async function uploadDataset(file: File): Promise<DatasetUpload> {
@@ -360,7 +371,17 @@ export async function deleteDataset(id: string): Promise<void> {
 }
 
 export async function getHealth(): Promise<HealthResponse> {
-  return request<HealthResponse>(`${COMPUTE_API_URL.replace(/\/$/, '')}/health`, {
+  // Server-side: direct fetch, no transport abstraction
+  return fetch(`${COMPUTE_API_URL.replace(/\/$/, '')}/health`, {
     method: 'GET',
+  }).then((r) => {
+    const contentType = r.headers.get('content-type') || '';
+    if (r.ok) {
+      if (contentType.includes('application/json')) {
+        return r.json();
+      }
+      return r.text();
+    }
+    throw new Error('Health check failed');
   });
 }

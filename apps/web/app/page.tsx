@@ -13,7 +13,7 @@ export default function HomePage() {
     setError(null);
     try {
       const dataset = await uploadDataset(file);
-      router.push(`/datasets/${dataset.dataset_id}`);
+      router.push(`/datasets/view/?dataset=${dataset.dataset_id}`);
     } catch (err) {
       if (err instanceof Error && (err as any).messageTr) {
         setError((err as any).messageTr);
