@@ -91,3 +91,7 @@ temp/
 # Python dependency vendor dirs (never commit)
 .deps/
 
+apps/web/.hf-out/
+apps/web/.hf-stage/
+apps/web/.api-ssr-only.bak/
+apps/web/out/

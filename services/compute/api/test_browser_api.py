@@ -82,6 +82,34 @@ class TestBrowserAPI:
         assert "error" in result
         assert result["code"] == "DATASET_NOT_FOUND"
 
+    def test_delete_dataset(self):
+        """Dataset sil → deleted=True, tekrar getir → 404."""
+        content_b64 = _read_b64(TURKISH_CSV)
+        upload_res = dispatch("upload_dataset", {"filename": "olcumler_turkce.csv", "content_base64": content_b64})
+        dataset_id = upload_res["dataset_id"]
+
+        # Sil
+        del_res = dispatch("delete_dataset", {"dataset_id": dataset_id})
+        assert del_res["deleted"] is True
+        assert del_res["dataset_id"] == dataset_id
+
+        # Tekrar getir -> error
+        get_res = dispatch("get_dataset", {"dataset_id": dataset_id})
+        assert "error" in get_res
+        assert get_res["code"] == "DATASET_NOT_FOUND"
+
+    def test_delete_nonexistent_dataset(self):
+        """Var olmayan dataset sil → error dict."""
+        result = dispatch("delete_dataset", {"dataset_id": "ds_nonexistent123"})
+        assert "error" in result
+        assert result["code"] == "DATASET_NOT_FOUND"
+
+    def test_delete_missing_param(self):
+        """dataset_id olmadan delete → MISSING_PARAM."""
+        result = dispatch("delete_dataset", {})
+        assert "error" in result
+        assert result["code"] == "MISSING_PARAM"
+
     def test_run_analysis_quality_dashboard(self):
         """quality_dashboard çalıştır → run_id, graphs.title_tr dolu."""
         content_b64 = _read_b64(TURKISH_CSV)

@@ -371,7 +371,27 @@ export async function deleteDataset(id: string): Promise<void> {
 }
 
 export async function getHealth(): Promise<HealthResponse> {
-  // Server-side: direct fetch, no transport abstraction
+  // Browser + HF_STATIC: transport üzerinden /health (COMPUTE_API_URL'e gitmesin)
+  // Server-side veya normal mod: direct fetch
+  const isHfStaticBrowser = typeof window !== 'undefined' && process.env.NEXT_PUBLIC_HF_STATIC === '1';
+
+  if (isHfStaticBrowser) {
+    // Transport abstraction kullan (pyodide bridge veya normal /api/compute proxy)
+    const transport = getBaseTransport();
+    const response = await transport('/health', { method: 'GET' });
+    const contentType = response.headers.get('content-type') || '';
+    if (response.ok) {
+      if (contentType.includes('application/json')) {
+        return response.json();
+      }
+      // Fallback: text response, parse as JSON
+      const text = await response.text();
+      return JSON.parse(text) as HealthResponse;
+    }
+    throw new Error('Health check failed');
+  }
+
+  // Server-side: direct fetch
   return fetch(`${COMPUTE_API_URL.replace(/\/$/, '')}/health`, {
     method: 'GET',
   }).then((r) => {

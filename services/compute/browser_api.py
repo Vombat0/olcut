@@ -1,7 +1,7 @@
 """Ölçüt — Pyodide / Tarayıcı JSON Facade
 
 FastAPI/Pydantic import etmez. Sadece stdlib + core.
-Komut tabanlı dispatch: health, catalog, upload_dataset, get_dataset, run_analysis, get_run.
+Komut tabanlı dispatch: health, catalog, upload_dataset, get_dataset, run_analysis, get_run, delete_dataset.
 """
 
 from __future__ import annotations
@@ -101,6 +101,15 @@ def dispatch(command: str, payload: Dict[str, Any]) -> Dict[str, Any]:
             if not run_id:
                 raise CoreError("MISSING_PARAM", "run_id zorunludur.")
             return get_run(run_id)
+
+        elif command == "delete_dataset":
+            dataset_id = payload.get("dataset_id")
+            if not dataset_id:
+                raise CoreError("MISSING_PARAM", "dataset_id zorunludur.")
+            deleted = delete_dataset(dataset_id)
+            if not deleted:
+                raise CoreError("DATASET_NOT_FOUND", "Veri seti bulunamadı veya zaten silinmiş.")
+            return {"deleted": True, "dataset_id": dataset_id}
 
         else:
             raise CoreError("INVALID_COMMAND", f"Bilinmeyen komut: {command}")

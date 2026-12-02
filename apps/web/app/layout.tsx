@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import './globals.css';
+import { HfStaticClientWrapper } from '@/components/HfStaticClientWrapper';
 
 export const metadata = {
   title: 'Ölçüt',
@@ -25,12 +26,14 @@ export default async function RootLayout({
   }
 
   const statusText = connected ? 'bağlı' : 'bağlı değil';
+  const isHfStatic = process.env.NEXT_PUBLIC_HF_STATIC === '1';
 
   return (
     <html lang="tr">
       <head />
       <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-        <Header connected={connected} statusText={statusText} />
+        {isHfStatic && <HfStaticClientWrapper />}
+        <Header connected={connected} statusText={statusText} isHfStatic={isHfStatic} />
         <main className="flex-grow">{children}</main>
         <footer className="bg-slate-100 text-slate-600 px-4 py-3 text-center text-sm">
           © {new Date().getFullYear()} Ölçüt - Kalite Mühendisliği Platformu
@@ -43,9 +46,11 @@ export default async function RootLayout({
 function Header({
   connected,
   statusText,
+  isHfStatic,
 }: {
   connected: boolean;
   statusText: string;
+  isHfStatic: boolean;
 }) {
   return (
     <header className="bg-slate-900 text-white px-4 py-3 shadow-md">
@@ -55,7 +60,7 @@ function Header({
           <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
             connected ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
           }`} aria-live="polite">
-            Hesaplama servisi: {statusText}
+            {isHfStatic ? 'Tarayıcı-içi motor' : `Hesaplama servisi: ${statusText}`}
           </span>
         </div>
         <nav aria-label="ana navigasyon">

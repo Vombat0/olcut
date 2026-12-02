@@ -11,7 +11,9 @@ const nextConfig = {
 if (process.env.BUILD_TARGET === 'hf') {
   Object.assign(nextConfig, {
     output: 'export',
-    assetPrefix: '/spaces/Vombat1/olcut',
+    // HF Static Space, siteyi vombat1-olcut.static.hf.space KÖKÜNDE sunuyor
+    // (hf.co/spaces/... sadece iframe sarmalayıcı) — assetPrefix GEREKSİZ,
+    // yanlış prefix asset'leri hf.co köküne gönderip 404 aldırır.
     images: {
       unoptimized: true,
     },
