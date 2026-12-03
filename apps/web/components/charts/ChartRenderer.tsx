@@ -7,6 +7,9 @@ import { ScatterPlot, type ScatterPlotProps } from './ScatterPlot';
 import { QQPlot, type QQPlotProps } from './QQPlot';
 import { TrendChart, type TrendChartProps } from './TrendChart';
 import { BoxPlotChart, type BoxPlotChartProps } from './BoxPlotChart';
+import { GageComponentsChart, type GageComponentsChartProps } from './GageComponentsChart';
+import { GageInteractionChart, type GageInteractionChartProps } from './GageInteractionChart';
+import { GageOperatorXbarChart, GageOperatorRChart, type GageOperatorXbarChartProps, type GageOperatorRChartProps } from './GageOperatorCharts';
 
 export interface ChartGraph {
   id: string;
@@ -129,6 +132,52 @@ function isScatterSpec(value: unknown): value is ScatterPlotProps['spec'] {
   return true;
 }
 
+function isGageComponentsSpec(value: unknown): value is GageComponentsChartProps['spec'] {
+  if (!isRecord(value) || !Array.isArray(value.components)) return false;
+  return value.components.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.name_tr === 'string' &&
+      typeof item.pct_sv === 'number' &&
+      (item.kind === 'grr' || item.kind === 'part' || item.kind === 'ev' || item.kind === 'av'),
+  );
+}
+
+function isGageInteractionSpec(value: unknown): value is GageInteractionChartProps['spec'] {
+  if (!isRecord(value)) return false;
+  if (!Array.isArray(value.parts) || !value.parts.every((item) => typeof item === 'string')) return false;
+  if (!Array.isArray(value.operators)) return false;
+  if (!value.operators.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.name === 'string' &&
+      Array.isArray(item.means) &&
+      item.means.every((m) => typeof m === 'number')
+  )) return false;
+  if (typeof value.overall_mean !== 'number') return false;
+  return true;
+}
+
+function isGageOperatorXbarSpec(value: unknown): value is GageOperatorXbarChartProps['spec'] {
+  if (!isRecord(value) || !Array.isArray(value.operators)) return false;
+  return value.operators.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.name === 'string' &&
+      Array.isArray(item.points) &&
+      item.points.every(
+        (p) => isRecord(p) && typeof p.x === 'string' && typeof p.y === 'number'
+      ) &&
+      typeof item.center === 'number' &&
+      typeof item.ucl === 'number' &&
+      typeof item.lcl === 'number'
+  );
+}
+
+function isGageOperatorRSpec(value: unknown): value is GageOperatorRChartProps['spec'] {
+  return isGageOperatorXbarSpec(value); // Same structure
+}
+
 function InvalidGraph({ message }: { message: string }) {
   return (
     <div className="rounded-lg border border-warning bg-amber-50 p-4 text-sm text-amber-900">
@@ -174,6 +223,30 @@ export function ChartRenderer({ graph }: { graph: ChartGraph }) {
     case 'boxplot':
       return (
         <BoxPlotChart spec={graph.spec as BoxPlotChartProps['spec']} height={600} title={graph.title_tr} />
+      );
+    case 'gage_components':
+      return isGageComponentsSpec(graph.spec) ? (
+        <GageComponentsChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Gage R&R bileşen grafiği verisi geçersiz." />
+      );
+    case 'gage_interaction':
+      return isGageInteractionSpec(graph.spec) ? (
+        <GageInteractionChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Gage R&R etkileşim grafiği verisi geçersiz." />
+      );
+    case 'gage_operator_xbar':
+      return isGageOperatorXbarSpec(graph.spec) ? (
+        <GageOperatorXbarChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Gage R&R operatör X̄ kartı verisi geçersiz." />
+      );
+    case 'gage_operator_r':
+      return isGageOperatorRSpec(graph.spec) ? (
+        <GageOperatorRChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Gage R&R operatör R kartı verisi geçersiz." />
       );
     default:
       return <InvalidGraph message={`Desteklenmeyen grafik türü: ${graph.type}`} />;

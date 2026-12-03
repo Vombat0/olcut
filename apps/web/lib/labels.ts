@@ -14,6 +14,10 @@ const LABEL_TR: Record<string, string> = {
   independence_note: 'Bağımsızlık',
   expected_frequency: 'Beklenen Frekans',
   duplicate_rows: 'Tekrar Eden Satırlar',
+  gage_rr: 'Gage R&R',
+  gage_rr_total: 'Gage R&R Toplam Varyasyonu',
+  gage_ndc: 'Ayrımlanabilir Kategori Sayısı (ndc)',
+  gage_balance: 'Deney Dengesi',
 };
 
 export { LABEL_TR };

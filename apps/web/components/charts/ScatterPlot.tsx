@@ -1,7 +1,7 @@
 'use client';
 
 import { formatNumber } from '../../lib/format';
-import { makeScale, niceTicks } from '../../lib/chart-utils';
+import { makeScale, niceTicks } from '../../lib/chart-utils.tsx';
 
 export interface ScatterPlotProps {
   spec: {

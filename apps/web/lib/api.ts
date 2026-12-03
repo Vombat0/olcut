@@ -159,11 +159,56 @@ export interface GraphSpec {
   fit_line?: FitLine;
 }
 
+export interface GageComponentsSpec {
+  components: Array<{
+    name_tr: string;
+    pct_sv: number;
+    kind: 'grr' | 'part' | 'ev' | 'av';
+  }>;
+}
+
+export interface GageInteractionSpec {
+  parts: string[];
+  operators: Array<{
+    name: string;
+    means: number[];
+  }>;
+  overall_mean: number;
+}
+
+export interface GageOperatorXbarSpec {
+  operators: Array<{
+    name: string;
+    points: Array<{ x: string; y: number }>;
+    center: number;
+    ucl: number;
+    lcl: number;
+  }>;
+}
+
+export interface GageOperatorRSpec {
+  operators: Array<{
+    name: string;
+    points: Array<{ x: string; y: number }>;
+    center: number;
+    ucl: number;
+    lcl: number;
+  }>;
+}
+
 export interface Graph {
   id: string;
-  type: 'control_chart' | 'histogram' | 'pareto' | 'scatter';
+  type:
+    | 'control_chart'
+    | 'histogram'
+    | 'pareto'
+    | 'scatter'
+    | 'gage_components'
+    | 'gage_interaction'
+    | 'gage_operator_xbar'
+    | 'gage_operator_r';
   title_tr: string;
-  spec: GraphSpec;
+  spec: GraphSpec | GageComponentsSpec | GageInteractionSpec | GageOperatorXbarSpec | GageOperatorRSpec;
 }
 
 export interface CheckEvidence {

@@ -24,10 +24,14 @@ interface AnalysisFormState {
   selectedAnalysisId: string | null;
   valueColumn: string | null;
   groupColumn: string | null;
+  partColumn: string | null;
+  operatorColumn: string | null;
   subgroupSize: string;
   usl: string;
   lsl: string;
   target: string;
+  method: string;
+  tolerance: string;
 }
 
 function requiredParams(analysis: AnalysisCatalogItem): string[] {
@@ -56,6 +60,22 @@ function needsSpecLimits(analysisId: string): boolean {
   return analysisId === 'capability' || analysisId === 'quality_dashboard';
 }
 
+function isGageRR(analysisId: string): boolean {
+  return analysisId === 'gage_rr';
+}
+
+function needsPartOperatorColumns(analysisId: string): boolean {
+  return isGageRR(analysisId);
+}
+
+function needsMethodSelect(analysisId: string): boolean {
+  return isGageRR(analysisId);
+}
+
+function needsTolerance(analysisId: string): boolean {
+  return isGageRR(analysisId);
+}
+
 export function AnalysisForm({
   datasetId,
   catalog,
@@ -69,10 +89,14 @@ export function AnalysisForm({
     selectedAnalysisId: null,
     valueColumn: null,
     groupColumn: null,
+    partColumn: null,
+    operatorColumn: null,
     subgroupSize: '1',
     usl: '',
     lsl: '',
     target: '',
+    method: 'anova',
+    tolerance: '',
   });
 
   // Değer kolonu: veri setindeki sayısal kolonlardan gelir.
@@ -80,6 +104,9 @@ export function AnalysisForm({
     (c) => c.dtype === 'numeric'
   ) ?? [];
   const groupColumns: ColumnInfo[] = columns?.filter(
+    (c) => c.dtype === 'categorical' || c.dtype === 'boolean'
+  ) ?? [];
+  const categoricalColumns: ColumnInfo[] = columns?.filter(
     (c) => c.dtype === 'categorical' || c.dtype === 'boolean'
   ) ?? [];
 
@@ -111,17 +138,23 @@ export function AnalysisForm({
 
   const isTwoSampleT = selectedAnalysisItem?.id === 'two_sample_t';
   const isOneWayANOVA = selectedAnalysisItem?.id === 'one_way_anova';
+  const isGageRRAnalysis = isGageRR(state.selectedAnalysisId ?? '');
 
   const hasEqualVarOption =
     isTwoSampleT && selectedAnalysisItem?.optional?.includes('equal_var');
   const hasPosthocOption =
     isOneWayANOVA && selectedAnalysisItem?.optional?.includes('posthoc');
 
+  const showPartOperatorColumns = needsPartOperatorColumns(state.selectedAnalysisId ?? '');
+  const showMethodSelect = needsMethodSelect(state.selectedAnalysisId ?? '');
+  const showTolerance = needsTolerance(state.selectedAnalysisId ?? '');
+
   const canRun =
     !!state.selectedAnalysisId &&
     !!state.valueColumn &&
     (!requiresGroupColumn || !!state.groupColumn) &&
-    (!showSubgroupSize || parseInt(state.subgroupSize, 10) > 0);
+    (!showSubgroupSize || parseInt(state.subgroupSize, 10) > 0) &&
+    (!showPartOperatorColumns || (!!state.partColumn && !!state.operatorColumn));
 
   const handleCategorySelect = useCallback(
     (categoryId: string) => {
@@ -142,6 +175,10 @@ export function AnalysisForm({
         selectedAnalysisId: analysisId,
         valueColumn: null,
         groupColumn: null,
+        partColumn: null,
+        operatorColumn: null,
+        method: 'anova',
+        tolerance: '',
       }));
     },
     []
@@ -197,6 +234,15 @@ export function AnalysisForm({
       if (state.target !== '') params.target = parseFloat(state.target) || undefined;
     }
 
+    if (isGageRRAnalysis) {
+      params.part_column = state.partColumn ?? '';
+      params.operator_column = state.operatorColumn ?? '';
+      params.method = state.method;
+      if (state.tolerance !== '') {
+        params.tolerance = parseFloat(state.tolerance) || undefined;
+      }
+    }
+
     const req: AnalysisRequest = {
       dataset_id: datasetId,
       analysis_id: state.selectedAnalysisId,
@@ -220,6 +266,11 @@ export function AnalysisForm({
     state.usl,
     state.lsl,
     state.target,
+    isGageRRAnalysis,
+    state.partColumn,
+    state.operatorColumn,
+    state.method,
+    state.tolerance,
     onRun,
   ]);
 
@@ -389,6 +440,130 @@ export function AnalysisForm({
             <option value="tukey">Tukey</option>
             <option value="games_howell">Games-Howell</option>
           </select>
+        )}
+
+        {/* Parça Kolonu (Gage R&R) */}
+        {showPartOperatorColumns && (
+          <div>
+            <label htmlFor="part-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Parça (rastgele etken)
+            </label>
+            <select
+              id="part-column"
+              value={state.partColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, partColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.partColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="parça kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {categoricalColumns.length > 0 ? (
+                categoricalColumns.map((col) => (
+                  <option key={col.name} value={col.name}>
+                    {col.name}
+                  </option>
+                ))
+              ) : (
+                <option value="">Kolon bulunamadı</option>
+              )}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Parçaları ayıran kategorik değişken (ör. parça no, numune)
+            </p>
+          </div>
+        )}
+
+        {/* Operatör Kolonu (Gage R&R) */}
+        {showPartOperatorColumns && (
+          <div>
+            <label htmlFor="operator-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Operatör
+            </label>
+            <select
+              id="operator-column"
+              value={state.operatorColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, operatorColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.operatorColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="operatör kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {categoricalColumns.length > 0 ? (
+                categoricalColumns.map((col) => (
+                  <option key={col.name} value={col.name}>
+                    {col.name}
+                  </option>
+                ))
+              ) : (
+                <option value="">Kolon bulunamadı</option>
+              )}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Operatörleri ayıran kategorik değişken (ör. ölçen kişi, cihaz)
+            </p>
+          </div>
+        )}
+
+        {/* Hesap Yöntemi (Gage R&R) */}
+        {showMethodSelect && (
+          <div>
+            <label htmlFor="method" className="block text-sm font-medium text-slate-700 mb-2">
+              Hesap Yöntemi
+            </label>
+            <select
+              id="method"
+              value={state.method}
+              onChange={(e) => setState((prev) => ({ ...prev, method: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                isRunning
+                  ? 'bg-slate-100 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="hesap yöntemini seçin"
+            >
+              <option value="anova">ANOVA / Varyans Analizi</option>
+              <option value="xbar_r">Xbar-R / Ortalama-Açıklık</option>
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Varyans bileşenleri için ANOVA veya Xbar-R yöntemi
+            </p>
+          </div>
+        )}
+
+        {/* Tolerans (Gage R&R) */}
+        {showTolerance && (
+          <div>
+            <label htmlFor="tolerance" className="block text-sm font-medium text-slate-700 mb-2">
+              Tolerans (USL-LSL)
+            </label>
+            <input
+              id="tolerance"
+              type="number"
+              step="any"
+              value={state.tolerance}
+              onChange={(e) => setState((prev) => ({ ...prev, tolerance: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border text-slate-900 ${
+                isRunning
+                  ? 'bg-slate-100 cursor-not-allowed border-slate-200'
+                  : 'bg-white border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              placeholder="Örn: 0.5"
+              aria-label="tolerans değerini girin"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              İşlem toleransı (USL - LSL). %SV-Tolerans hesaplaması için opsiyonel.
+            </p>
+          </div>
         )}
 
         {/* Alt grup boyu */}
