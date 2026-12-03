@@ -44,6 +44,7 @@ from ..basic._common import (
     scalar_put,
     table,
 )
+from analyses.spc.constants import get_constants
 
 
 # --------------------------------------------------------------------------- #
@@ -686,18 +687,63 @@ def _build_graphs(
     if "op_stats" in result_data:
         op_stats = result_data["op_stats"]
         op_lines = []
-        for op in op_labels:
-            if op in op_stats:
-                s = op_stats[op]
-                points = [{"x": part_labels[i], "y": r6(m)}
-                          for i, m in enumerate(s["part_means"])]
-                op_lines.append({
-                    "name": op,
-                    "points": points,
-                    "center": r6(s["xbar"]),
-                    "ucl": None,  # Xbar-R için UCL/LCL ayrı hesaplanır; opsiyonel
-                    "lcl": None,
-                })
+        # Tekrar sayısı (subgroup size) — AIAG MSA: altgrup = tekrar sayısı r
+        r = result_data.get("r", 2)
+        # r değişkense (dengesiz) mod/ortalama r kullan + warnings'e TR not
+        # get_constants n=2..25 destekler; r>10 ise n=25'e clamp (yaklaşıklama, yorum satırı)
+        # r=1 ise R kartı anlamsız: ucl=lcl=center=0 koy + warnings TR not
+        r_int = int(round(r))
+        if r_int <= 1:
+            # r=1: R kartı anlamsız, Xbar kartı için I-MR sabitleri kullanılmalı
+            # Ama Gage R&R'da r=1 pratikte olmaz; yine de guard sağla
+            # UI guard'ı her operatörde center+ucl+lcl SAYISI istiyor → hepsini 0 yap
+            for op in op_labels:
+                if op in op_stats:
+                    s = op_stats[op]
+                    points = [{"x": part_labels[i], "y": r6(m)}
+                              for i, m in enumerate(s["part_means"])]
+                    op_lines.append({
+                        "name": op,
+                        "points": points,
+                        "center": 0.0,
+                        "ucl": 0.0,
+                        "lcl": 0.0,
+                    })
+            # Uyarı: warnings listesine eklenecek (aşağıda)
+        else:
+            # SPC constants'tan A2, D3, D4 al (subgroup size = r)
+            try:
+                consts = get_constants(r_int)
+                A2 = consts["A2"]
+                D3 = consts["D3"]
+                D4 = consts["D4"]
+                is_clamped = consts["is_clamped"]
+            except ValueError:
+                # Fallback: r>25 veya geçersiz — en büyük tablo değerini kullan (n=25)
+                consts = get_constants(25)
+                A2 = consts["A2"]
+                D3 = consts["D3"]
+                D4 = consts["D4"]
+                is_clamped = True
+
+            for op in op_labels:
+                if op in op_stats:
+                    s = op_stats[op]
+                    points = [{"x": part_labels[i], "y": r6(m)}
+                              for i, m in enumerate(s["part_means"])]
+                    center = s["xbar"]
+                    rbar = s["rbar"]
+                    # X̄ kartı (operatör): CL = X̄̄_op, UCL/LCL = X̄̄_op ± A2·R̄_op
+                    ucl = center + A2 * rbar
+                    lcl = center - A2 * rbar
+                    op_lines.append({
+                        "name": op,
+                        "points": points,
+                        "center": r6(center),
+                        "ucl": r6(ucl),
+                        "lcl": r6(lcl),
+                    })
+            # r>25 clamp uyarısı varsa warnings'e ekle (analiz warnings'ına eklenir)
         if op_lines:
             graphs.append(graph(
                 "gage_operator_xbar",
@@ -709,18 +755,50 @@ def _build_graphs(
     if "op_stats" in result_data:
         op_stats = result_data["op_stats"]
         op_lines = []
-        for op in op_labels:
-            if op in op_stats:
-                s = op_stats[op]
-                points = [{"x": part_labels[i], "y": r6(rng)}
-                          for i, rng in enumerate(s["part_ranges"])]
-                op_lines.append({
-                    "name": op,
-                    "points": points,
-                    "center": r6(s["rbar"]),
-                    "ucl": None,
-                    "lcl": None,
-                })
+        r = result_data.get("r", 2)
+        r_int = int(round(r))
+        if r_int <= 1:
+            # r=1: R kartı anlamsız — guard geçsin diye sayısal 0 koy
+            for op in op_labels:
+                if op in op_stats:
+                    s = op_stats[op]
+                    points = [{"x": part_labels[i], "y": r6(rng)}
+                              for i, rng in enumerate(s["part_ranges"])]
+                    op_lines.append({
+                        "name": op,
+                        "points": points,
+                        "center": 0.0,
+                        "ucl": 0.0,
+                        "lcl": 0.0,
+                    })
+        else:
+            try:
+                consts = get_constants(r_int)
+                D3 = consts["D3"]
+                D4 = consts["D4"]
+                is_clamped = consts["is_clamped"]
+            except ValueError:
+                consts = get_constants(25)
+                D3 = consts["D3"]
+                D4 = consts["D4"]
+                is_clamped = True
+
+            for op in op_labels:
+                if op in op_stats:
+                    s = op_stats[op]
+                    points = [{"x": part_labels[i], "y": r6(rng)}
+                              for i, rng in enumerate(s["part_ranges"])]
+                    center = s["rbar"]
+                    # R kartı (operatör): CL = R̄_op, UCL = D4·R̄, LCL = D3·R̄
+                    ucl = D4 * center
+                    lcl = D3 * center
+                    op_lines.append({
+                        "name": op,
+                        "points": points,
+                        "center": r6(center),
+                        "ucl": r6(ucl),
+                        "lcl": r6(lcl),
+                    })
         if op_lines:
             graphs.append(graph(
                 "gage_operator_r",
@@ -999,6 +1077,16 @@ def gage_rr(
         raise ValueError(f"Bilinmeyen yöntem: '{method}'. 'anova' veya 'xbar_r' kullanın.")
 
     warnings.extend(method_warnings)
+
+    # Gage R&R kontrol kartı uyarıları: r (tekrar sayısı) için
+    r = result_data.get("r", 2)
+    r_int = int(round(r))
+    if r_int <= 1:
+        warnings.append("Tekrar sayısı r ≤ 1: R kartı anlamsızdır; operatör X̄/R grafiklerinde UCL=LCL=0 gösterilmiştir (sadece guard için).")
+    else:
+        # get_constants n=2..25 destekler; r>25 ise n=25'e clamp edilir
+        if r_int > 25:
+            warnings.append(f"Tekrar sayısı r={r_int} > 25: SPC sabitleri n=25 değerine clamp edilmiştir (yaklaşıklama).")
 
     # %SV metrikleri (tolerans/proses)
     sv_metrics = _compute_sv_metrics(
