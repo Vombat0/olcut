@@ -559,10 +559,14 @@ def _ui_graphs(engine_result: Dict[str, Any], params: Dict[str, Any]) -> List[Di
 
 
 def _decision(engine_result: Dict[str, Any], analysis_id: str) -> Optional[Dict[str, Any]]:
-    if analysis_id != "quality_dashboard":
-        return None
     raw = engine_result.get("decision")
     if not isinstance(raw, dict):
+        return None
+    # Sözleşme: engine_result['decision'] dict ise _DECISION_KEYS ile geçir
+    # (hangi analiz olursa olsun). Değilse None.
+    # motorsuz analizler null kalmaya devam etmeli
+    has_keys = all(k in raw for k in _DECISION_KEYS)
+    if not has_keys:
         return None
     return {k: raw.get(k) for k in _DECISION_KEYS}
 
