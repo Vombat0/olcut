@@ -35,7 +35,7 @@ export default async function RootLayout({
         {isHfStatic && <HfStaticClientWrapper />}
         <Header connected={connected} statusText={statusText} isHfStatic={isHfStatic} />
         <main className="flex-grow">{children}</main>
-        <footer className="bg-slate-100 text-slate-600 px-4 py-3 text-center text-sm">
+        <footer className="bg-slate-100 text-slate-600 px-4 py-3 text-center text-sm print:hidden">
           © {new Date().getFullYear()} Ölçüt - Kalite Mühendisliği Platformu
         </footer>
       </body>
@@ -53,7 +53,7 @@ function Header({
   isHfStatic: boolean;
 }) {
   return (
-    <header className="bg-slate-900 text-white px-4 py-3 shadow-md">
+    <header className="bg-slate-900 text-white px-4 py-3 shadow-md print:hidden">
       <div className="container mx-auto flex justify-between items-center">
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-bold">Ölçüt</h1>

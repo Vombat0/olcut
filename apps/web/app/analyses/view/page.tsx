@@ -35,6 +35,8 @@ function AnalysisViewInner() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Rapor başlığındaki "Oluşturulma" zamanı — render'lar arasında sabit kalsın
+  const [generatedAt] = useState(() => new Date());
 
   useEffect(() => {
     let cancelled = false;
@@ -102,8 +104,22 @@ function AnalysisViewInner() {
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">
+      {/* Print-only kurumsal rapor başlığı — ekranda gizli, yazdırmada görünür */}
+      <ReportHeader result={result} generatedAt={generatedAt} />
+
+      {/* Yazdır butonu — ekran görünür, yazdırmada gizli */}
+      <div className="flex justify-end mb-4 print:hidden">
+        <button
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
+          aria-label="Raporu yazdır veya PDF olarak kaydet"
+        >
+          <span aria-hidden="true">⎙</span> Rapor / Yazdır
+        </button>
+      </div>
+
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 text-sm text-slate-500 mb-6" aria-label="breadcrumb">
+      <nav className="flex items-center gap-2 text-sm text-slate-500 mb-6 print:hidden" aria-label="breadcrumb">
         <span>Veri</span>
         <span className="text-slate-300">/</span>
         <span>Analiz</span>
@@ -118,10 +134,10 @@ function AnalysisViewInner() {
       </section>
 
       {/* İki sütun: grafikler sol, check list sağ */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-8 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:block">
+        <div className="lg:col-span-8 space-y-6 print:w-full">
           {controlChart && (
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm print:break-inside-avoid print:shadow-none">
               <h3 className="text-base font-semibold text-slate-900 mb-3">
                 {controlChart.title_tr}
               </h3>
@@ -131,7 +147,7 @@ function AnalysisViewInner() {
           {otherGraphs.map((graph: Graph) => (
             <section
               key={graph.id}
-              className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+              className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm print:break-inside-avoid print:shadow-none"
             >
               <h3 className="text-base font-semibold text-slate-900 mb-3">
                 {graph.title_tr ?? graph.id}
@@ -147,7 +163,7 @@ function AnalysisViewInner() {
 
           {/* Analiz Tabloları — grafiklerin ALTINDA tam genişlik */}
           {result.tables && result.tables.length > 0 && (
-            <section className="mt-8 space-y-6">
+            <section className="mt-8 space-y-6 print:break-inside-avoid">
               <h3 className="text-base font-semibold text-slate-900">Analiz Tabloları</h3>
               {result.tables.map((table: Table) => (
                 <TableView key={table.id} table={table} />
@@ -156,15 +172,15 @@ function AnalysisViewInner() {
           )}
         </div>
 
-        <div className="lg:col-span-4">
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sticky top-6">
+        <div className="lg:col-span-4 print:w-full">
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sticky top-6 print:static print:break-inside-avoid print:shadow-none">
             <h3 className="text-base font-semibold text-slate-900 mb-4">Kontrol Noktaları</h3>
             <CheckList checks={result.checks} />
           </section>
 
           {/* Skaler sonuç kartları (KPI) — en fazla 6, sıralı */}
           {scalarMetrics.length > 0 && (
-            <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm print:break-inside-avoid print:shadow-none">
               <h3 className="text-base font-semibold text-slate-900 mb-4">
                 Özet Göstergeler
               </h3>
@@ -189,7 +205,7 @@ function AnalysisViewInner() {
       </div>
 
       {/* Yeni analiz butonu */}
-      <div className="mt-8">
+      <div className="mt-8 print:hidden">
         <button
           onClick={() => router.push('/')}
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded hover:bg-blue-100 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -387,4 +403,62 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
 
 function shortRunId(runId: string): string {
   return runId.length > 8 ? `…${runId.slice(-8)}` : runId;
+}
+
+const TR_DATE = new Intl.DateTimeFormat('tr-TR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+const TR_DATETIME = new Intl.DateTimeFormat('tr-TR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function formatTrDate(value: string | undefined, withTime = false): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return (withTime ? TR_DATETIME : TR_DATE).format(date);
+}
+
+/** Print-only kurumsal rapor başlığı — ekranda gizli, yazdırmada görünür */
+function ReportHeader({
+  result,
+  generatedAt,
+}: {
+  result: AnalysisResult;
+  generatedAt: Date;
+}) {
+  const analysisName = LABEL_TR[result.analysis_id] ?? result.analysis_id;
+
+  return (
+    <div className="hidden print:block mb-6 pb-3 border-b-2 border-slate-900">
+      <h1 className="text-xl font-bold text-slate-900">
+        ÖLÇÜT — Kalite Analiz Raporu
+      </h1>
+      <div className="mt-2 grid grid-cols-2 gap-x-8 gap-y-1 text-xs text-slate-700">
+        <div>
+          <span className="font-semibold">Analiz:</span> {analysisName}
+        </div>
+        <div>
+          <span className="font-semibold">Çalışma:</span>{' '}
+          <span className="tabular-nums">{formatTrDate(result.executed_at)}</span>
+        </div>
+        <div>
+          <span className="font-semibold">Run ID:</span>{' '}
+          <span className="tabular-nums">{shortRunId(result.run_id)}</span>
+        </div>
+        <div>
+          <span className="font-semibold">Oluşturulma:</span>{' '}
+          <span className="tabular-nums">
+            {TR_DATETIME.format(generatedAt)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
 }

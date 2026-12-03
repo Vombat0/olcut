@@ -18,6 +18,16 @@ const LABEL_TR: Record<string, string> = {
   gage_rr_total: 'Gage R&R Toplam Varyasyonu',
   gage_ndc: 'Ayrımlanabilir Kategori Sayısı (ndc)',
   gage_balance: 'Deney Dengesi',
+  // Analiz kimlikleri (result.analysis_id → rapor başlığı)
+  imr_chart: 'I-MR Kontrol Grafiği',
+  xbar_r_chart: 'X̄-R Kontrol Grafiği',
+  xbar_s_chart: 'X̄-S Kontrol Grafiği',
+  p_chart: 'p Kontrol Grafiği',
+  np_chart: 'np Kontrol Grafiği',
+  c_chart: 'c Kontrol Grafiği',
+  u_chart: 'u Kontrol Grafiği',
+  capability_analysis: 'Süreç Yeterlilik Analizi',
+  quality_dashboard: 'Kalite Panosu',
 };
 
 export { LABEL_TR };

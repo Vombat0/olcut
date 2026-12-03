@@ -75,3 +75,119 @@ table.number-table th:first-child {
   border-radius: 0.75rem;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
+
+/* ---------------------------------------------------------------------------
+   A4 yazdırma / PDF rapor katmanı
+   - Ekran görünümünü değiştirmez; yalnızca yazdırma çıktısını hedefler.
+   - DOM hedefleri:
+     header (app/layout.tsx) ............ print:hidden / header kuralı
+     footer (app/layout.tsx) ............ print:hidden / footer kuralı
+     nav[aria-label="breadcrumb"] ....... .print-hidden / nav kuralı
+     "Rapor / Yazdır" kapsayıcısı ....... .print:hidden
+     "Yeni analiz" kapsayıcısı .......... .print:hidden
+     EngineStatusBar (fixed) ............ .no-print / print:hidden
+   --------------------------------------------------------------------------- */
+@media print {
+  @page {
+    size: A4;
+    margin: 13mm;
+  }
+
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a;
+  }
+
+  /* Üst nav, footer, breadcrumb ve etkileşimli kontroller çıktıya girmez */
+  header,
+  footer,
+  nav[aria-label='breadcrumb'],
+  .no-print,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* Sabit konumlu motor durum çubuğu sayfa akışına girmesin */
+  [role='status'].fixed,
+  .EngineStatusBar {
+    display: none !important;
+  }
+
+  /* Konteyner ve 12'li grid tek kolona iner */
+  .container {
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .grid,
+  .lg\:grid-cols-12 {
+    display: block !important;
+  }
+
+  .lg\:col-span-8,
+  .lg\:col-span-4 {
+    width: 100% !important;
+    max-width: 100% !important;
+    float: none !important;
+  }
+
+  /* Sticky konumlandırma yazdırmada statik olur */
+  .sticky {
+    position: static !important;
+    top: auto !important;
+  }
+
+  /* Kart gölgeleri kalkar, kenarlıklar kalır */
+  .shadow-sm,
+  .shadow,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-xl,
+  .shadow-2xl {
+    box-shadow: none !important;
+  }
+
+  /* Bölümler ve grafikler sayfa arasında bölünmez */
+  section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  section > h3,
+  section > h4,
+  h3 + svg,
+  h4 + svg {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* Tablolar genişliğe sığsın, yatay taşma kırpılmasın */
+  table {
+    width: 100% !important;
+  }
+
+  .overflow-x-auto,
+  .overflow-hidden {
+    overflow: visible !important;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

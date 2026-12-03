@@ -23,7 +23,7 @@ export function EngineStatusBar() {
 
   return (
     <div
-      className={`fixed top-0 left-0 right-0 z-50 px-4 py-2 text-center text-sm font-medium transition-all duration-300 ${
+      className={`fixed top-0 left-0 right-0 z-50 px-4 py-2 text-center text-sm font-medium transition-all duration-300 print:hidden ${
         isError ? 'bg-red-600 text-white' : 'bg-amber-600 text-white'
       }`}
       role="status"
