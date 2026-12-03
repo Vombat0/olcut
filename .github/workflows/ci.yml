@@ -44,6 +44,9 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
 
+      - name: Create test directory structure (for hardcoded paths in project tests)
+        run: mkdir -p /home/ahmet/iş-projeleri/services/compute/project/test_project_run
+
       - name: Install compute dependencies
         run: |
           cd services/compute
