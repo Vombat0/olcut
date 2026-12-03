@@ -249,6 +249,20 @@ export interface Decision {
   recommended_actions: string[];
 }
 
+export interface TableColumn {
+  name: string;
+  label: string;
+  type?: string;
+  format?: string;
+}
+
+export interface Table {
+  id: string;
+  title_tr: string;
+  columns: TableColumn[];
+  rows: Record<string, unknown>[];
+}
+
 export interface AnalysisResult {
   run_id: string;
   analysis_id: string;
@@ -258,6 +272,8 @@ export interface AnalysisResult {
   checks: Check[];
   report_card: ReportCard;
   decision: Decision | null;
+  tables: Table[];
+  scalars: Record<string, { value: number; label_tr?: string; format?: string }>;
 }
 
 export interface HealthResponse {

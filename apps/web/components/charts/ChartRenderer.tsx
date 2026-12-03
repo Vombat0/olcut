@@ -139,7 +139,7 @@ function isGageComponentsSpec(value: unknown): value is GageComponentsChartProps
       isRecord(item) &&
       typeof item.name_tr === 'string' &&
       typeof item.pct_sv === 'number' &&
-      (item.kind === 'grr' || item.kind === 'part' || item.kind === 'ev' || item.kind === 'av'),
+      (item.kind === 'grr' || item.kind === 'part' || item.kind === 'ev' || item.kind === 'av' || item.kind === 'total'),
   );
 }
 

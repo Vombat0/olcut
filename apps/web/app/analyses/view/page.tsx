@@ -9,6 +9,7 @@ import {
   Check,
   Graph,
   ReportCard,
+  Table,
 } from '@/lib/api';
 import { getAnalysis } from '@/lib/api';
 import { TrustCard } from '@/components/TrustCard';
@@ -143,6 +144,16 @@ function AnalysisViewInner() {
               <p className="text-slate-500">Grafik bulunamadı.</p>
             </div>
           )}
+
+          {/* Analiz Tabloları — grafiklerin ALTINDA tam genişlik */}
+          {result.tables && result.tables.length > 0 && (
+            <section className="mt-8 space-y-6">
+              <h3 className="text-base font-semibold text-slate-900">Analiz Tabloları</h3>
+              {result.tables.map((table: Table) => (
+                <TableView key={table.id} table={table} />
+              ))}
+            </section>
+          )}
         </div>
 
         <div className="lg:col-span-4">
@@ -151,14 +162,14 @@ function AnalysisViewInner() {
             <CheckList checks={result.checks} />
           </section>
 
-          {/* Skaler sonuç kartları */}
+          {/* Skaler sonuç kartları (KPI) — en fazla 6, sıralı */}
           {scalarMetrics.length > 0 && (
             <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
               <h3 className="text-base font-semibold text-slate-900 mb-4">
                 Özet Göstergeler
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {scalarMetrics.map((m) => (
+                {scalarMetrics.slice(0, 6).map((m) => (
                   <div
                     key={m.label}
                     className="rounded-lg border border-slate-200 bg-slate-50 p-3"
@@ -190,6 +201,84 @@ function AnalysisViewInner() {
   );
 }
 
+/** Tablo görüntüleme bileşeni — modern stil, generik render */
+function TableView({ table }: { table: Table }) {
+  const { title_tr, columns, rows } = table;
+
+  if (!rows || rows.length === 0) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h4 className="text-base font-semibold text-slate-900 mb-3">{title_tr}</h4>
+        <p className="text-slate-500 text-sm">Tablo verisi boş.</p>
+      </div>
+    );
+  }
+
+  // Kolon sırası: columns varsa onu kullan, yoksa ilk satırın key'leri
+  const columnKeys = columns && columns.length > 0
+    ? columns.map((c) => c.name)
+    : Object.keys(rows[0]);
+
+  const columnLabels = columns && columns.length > 0
+    ? columns.map((c) => c.label ?? c.name)
+    : columnKeys;
+
+  // Hücre değerini formatla: sayıysa 4 anlamlı basamak, null/undefined → "—"
+  const formatCell = (value: unknown): string => {
+    if (value === null || value === undefined) return '—';
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) return '—';
+      // 4 anlamlı basamak için formatNumber kullan (ondalık basamak otomatik)
+      return formatNumber(value, 4);
+    }
+    if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır';
+    if (Array.isArray(value)) return `[${value.map(formatCell).join(', ')}]`;
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+      <div className="p-4 border-b border-slate-200 bg-slate-50">
+        <h4 className="text-base font-semibold text-slate-900">{title_tr}</h4>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" role="table">
+          <thead className="bg-slate-50">
+            <tr>
+              {columnLabels.map((label, idx) => (
+                <th
+                  key={columnKeys[idx]}
+                  className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 border-b border-slate-200 whitespace-nowrap"
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((row, rowIdx) => (
+              <tr
+                key={rowIdx}
+                className="hover:bg-slate-50 transition-colors"
+              >
+                {columnKeys.map((key, colIdx) => (
+                  <td
+                    key={colIdx}
+                    className="px-3 py-2 text-slate-900 tabular-nums whitespace-nowrap"
+                  >
+                    {formatCell(row[key])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function extractScalarMetrics(result: AnalysisResult): Array<{
   label: string;
   value: string;
@@ -197,7 +286,23 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
   const metrics: Array<{ label: string; value: string }> = [];
   const seenSpecLimits = new Set<string>();
 
-  // Grafik spec'lerinden sayısal değerleri çıkar
+  // 1. Önce result.scalars'dan Gage R&R ve diğer analizlerin scalar'larını al (öncelikli)
+  // scalars: { key: { value, label_tr, format } }
+  if (result.scalars && typeof result.scalars === 'object') {
+    for (const [key, scalar] of Object.entries(result.scalars)) {
+      if (scalar && typeof scalar === 'object' && 'value' in scalar) {
+        const s = scalar as { value: number; label_tr?: string; format?: string };
+        if (typeof s.value === 'number' && Number.isFinite(s.value)) {
+          const label = s.label_tr ?? key;
+          // format varsa kullan, yoksa formatNumber default (4 anlamlı basamak)
+          const value = s.format ? formatNumber(s.value, parseInt(s.format.replace('%.', '').replace('.', '')) || 4) : formatNumber(s.value, 4);
+          metrics.push({ label, value });
+        }
+      }
+    }
+  }
+
+  // 2. Grafik spec'lerinden sayısal değerleri çıkar (merkez, UCL, LCL, sigma)
   for (const graph of result.graphs) {
     const spec = graph.spec as Record<string, unknown>;
     if (typeof spec.center === 'number') {
@@ -226,7 +331,6 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
     }
     if (spec.spec_limits && typeof spec.spec_limits === 'object') {
       const sl = spec.spec_limits as { usl?: number; lsl?: number; target?: number };
-      // Aynı spec_limits'ten tekrarı engelle
       const specKey = JSON.stringify(sl);
       if (!seenSpecLimits.has(specKey)) {
         seenSpecLimits.add(specKey);
@@ -243,7 +347,7 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
     }
   }
 
-  // Check'lerden p değerleri vb.
+  // 3. Check'lerden p değerleri vb.
   for (const check of result.checks) {
     const ev = check.evidence as Record<string, unknown>;
     const label = LABEL_TR[check.check] ?? check.check;
@@ -261,7 +365,15 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
     }
   }
 
-  return metrics;
+  // Benzersizleştir (label bazlı) ve en fazla 6'sını al
+  const seen = new Set<string>();
+  const uniqueMetrics = metrics.filter((m) => {
+    if (seen.has(m.label)) return false;
+    seen.add(m.label);
+    return true;
+  });
+
+  return uniqueMetrics.slice(0, 6);
 }
 
 function shortRunId(runId: string): string {
