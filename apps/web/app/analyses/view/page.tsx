@@ -214,25 +214,34 @@ function TableView({ table }: { table: Table }) {
     );
   }
 
-  // Kolon sırası: columns varsa onu kullan, yoksa ilk satırın key'leri
+  // Kolon sırası: columns varsa onu kullan (key → name fallback), yoksa ilk satırın key'leri
   const columnKeys = columns && columns.length > 0
-    ? columns.map((c) => c.name)
+    ? columns.map((c) => c.key ?? c.name ?? '')
     : Object.keys(rows[0]);
 
   const columnLabels = columns && columns.length > 0
-    ? columns.map((c) => c.label ?? c.name)
+    ? columns.map((c) => c.label_tr ?? c.label ?? c.key ?? c.name ?? '')
     : columnKeys;
 
-  // Hücre değerini formatla: sayıysa 4 anlamlı basamak, null/undefined → "—"
-  const formatCell = (value: unknown): string => {
+  // Sütun meta verisi (type, format) — columns ile index eşleşir
+  const columnMeta = columns && columns.length > 0
+    ? columns.map((c) => ({ type: c.type, format: c.format }))
+    : columnKeys.map(() => ({ type: undefined, format: undefined }));
+
+  // Hücre değerini formatla: kolonun type/format'ına göre, null/NaN → "—"
+  const formatCell = (value: unknown, meta: { type?: string; format?: string }): string => {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'number') {
       if (!Number.isFinite(value)) return '—';
-      // 4 anlamlı basamak için formatNumber kullan (ondalık basamak otomatik)
-      return formatNumber(value, 4);
+      // type === 'number' veya format varsa formatNumber kullan
+      if (meta.type === 'number' || meta.format) {
+        const decimals = meta.format ? parseInt(meta.format.replace(/[^0-9]/g, ''), 10) : undefined;
+        return formatNumber(value, decimals);
+      }
+      return formatNumber(value);
     }
     if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır';
-    if (Array.isArray(value)) return `[${value.map(formatCell).join(', ')}]`;
+    if (Array.isArray(value)) return `[${value.map((v) => formatCell(v, {})).join(', ')}]`;
     if (typeof value === 'object') return JSON.stringify(value);
     return String(value);
   };
@@ -248,7 +257,7 @@ function TableView({ table }: { table: Table }) {
             <tr>
               {columnLabels.map((label, idx) => (
                 <th
-                  key={columnKeys[idx]}
+                  key={columnKeys[idx] || idx}
                   className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 border-b border-slate-200 whitespace-nowrap"
                 >
                   {label}
@@ -265,9 +274,9 @@ function TableView({ table }: { table: Table }) {
                 {columnKeys.map((key, colIdx) => (
                   <td
                     key={colIdx}
-                    className="px-3 py-2 text-slate-900 tabular-nums whitespace-nowrap"
+                    className="px-3 py-2 text-slate-900 tabular-nums whitespace-normal break-words"
                   >
-                    {formatCell(row[key])}
+                    {formatCell(row[key], columnMeta[colIdx] ?? {})}
                   </td>
                 ))}
               </tr>

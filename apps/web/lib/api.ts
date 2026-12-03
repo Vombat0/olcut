@@ -250,8 +250,10 @@ export interface Decision {
 }
 
 export interface TableColumn {
-  name: string;
-  label: string;
+  key?: string;
+  name?: string;
+  label_tr?: string;
+  label?: string;
   type?: string;
   format?: string;
 }
