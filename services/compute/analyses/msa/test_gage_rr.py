@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import numpy as np
 import pytest
 from scipy import stats as sps
@@ -571,6 +572,9 @@ class TestDecisionAndNarrative:
         dec = res["decision"]
         assert dec["decision"] == "pass"
         assert "kabul edilebilir" in dec["decision_tr"]
+        assert "AIAG kabul bölgesi" in dec["decision_tr"]
+        assert "ile pass" not in dec["decision_tr"]  # tam Türkçe: İngilizce kalıp kalmaz
+        assert re.search(r"%\d+,\d", dec["decision_tr"])  # Türkçe ondalık virgül
         assert dec["icon"] == "🟢"
         assert dec["color"] == "green"
         assert isinstance(dec["recommended_actions"], list) and len(dec["recommended_actions"]) >= 1
@@ -592,6 +596,9 @@ class TestDecisionAndNarrative:
         dec = res["decision"]
         assert dec["decision"] == "fail"
         assert "kabul edilemez" in dec["decision_tr"]
+        assert "AIAG red bölgesi" in dec["decision_tr"]
+        assert "ile fail" not in dec["decision_tr"]  # tam Türkçe: İngilizce kalıp kalmaz
+        assert re.search(r"%\d+,\d", dec["decision_tr"])  # Türkçe ondalık virgül
         assert dec["icon"] == "🔴"
         assert dec["color"] == "red"
 

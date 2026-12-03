@@ -53,7 +53,7 @@ jobs:
       - name: Run compute tests
         run: |
           cd services/compute
-          python -m pytest analyses/ rules/ data/ api/ -q --ignore=project/test_project.py
+          python -m pytest analyses/ rules/ data/ api/ project/ -q
 
   contracts:
     runs-on: ubuntu-latest

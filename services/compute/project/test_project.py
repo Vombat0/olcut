@@ -2,6 +2,7 @@ import pytest
 import json
 import os
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 from datetime import datetime
@@ -9,8 +10,9 @@ from schema import Manifest
 from store import save_project, load_project, ProjectStoreError
 from history import HistoryManager
 
-# Test Configuration
-TEST_DIR = Path("/home/ahmet/iş-projeleri/services/compute/project/test_project_run")
+# Test Configuration — sabit yerel yol yerine yalıtılmış geçici dizin (CI dostu).
+# Davranış öncekiyle aynı: modül genelinde tek dizin, fixture sonunda temizlenir.
+TEST_DIR = Path(tempfile.mkdtemp(prefix="olcut_test_project_"))
 TEST_PROJECT_PATH = str(TEST_DIR / "test_project.olcut")
 TEST_DATA_PATH = TEST_DIR / "test_dataset.parquet"
 

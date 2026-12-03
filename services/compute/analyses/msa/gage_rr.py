@@ -875,9 +875,17 @@ def _build_decision(
     if ndc < 5.0:
         actions.append(f"Ayrımlanabilir kategori düşük (ndc={ndc:.1f}) — parça aralığını genişletin veya tekrar sayısını artırın.")
 
+    # Tam Türkçe karar metni: yüzde değeri (Türkçe ondalık virgül) + AIAG bandı.
+    band_tr = {
+        "pass": "AIAG kabul bölgesi",
+        "warn": "AIAG koşullu kabul bölgesi",
+        "fail": "AIAG red bölgesi",
+    }[decision_key]
+    pct_tr = f"{decision_pct:.1f}".replace(".", ",")
+
     return {
         "decision": decision_key,
-        "decision_tr": f"{base['decision_tr']} — {pct_label} %{decision_pct:.1f} ile {decision_key}.",
+        "decision_tr": f"{base['decision_tr']} — {pct_label} %{pct_tr} ({band_tr}).",
         "icon": base["icon"],
         "color": base["color"],
         "recommended_actions": actions,
