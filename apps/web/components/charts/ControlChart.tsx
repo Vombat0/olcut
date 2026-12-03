@@ -1,7 +1,24 @@
 'use client';
 
 import { formatNumber } from '../../lib/format';
-import { makeScale, niceTicks, pathFromPoints } from '../../lib/chart-utils';
+import {
+  makeScale,
+  niceTicks,
+  pathFromPoints,
+  smoothPathFromPoints,
+  areaPathFromPoints,
+  CHART_PADDING,
+  CHART_WIDTH,
+  CHART_HEIGHT,
+  CHART_COLORS,
+  CHART_FONT,
+  GRADIENT_DEFS,
+  renderYAxis,
+  renderXBaseline,
+  renderXTickLabels,
+  renderLegend,
+  type LegendItem,
+} from '../../lib/chart-utils.tsx';
 
 export interface ControlChartProps {
   spec: {
@@ -33,7 +50,7 @@ interface ChartPoint {
 
 export function ControlChart({
   spec,
-  height = 360,
+  height = CHART_HEIGHT,
   title,
   showLegend = true,
 }: ControlChartProps) {
@@ -50,8 +67,11 @@ export function ControlChart({
     );
   }
 
-  const width = 800;
-  const padding = { top: 55, right: 25, bottom: 45, left: 70 };
+  const width = CHART_WIDTH;
+  const padding = CHART_PADDING;
+  const plotBottom = height - padding.bottom;
+  const plotRight = width - padding.right;
+
   const candidateValues = [
     ...points.map((point) => point.value),
     spec.center,
@@ -84,10 +104,14 @@ export function ControlChart({
     yMin,
     yMax,
   });
-  const plotBottom = height - padding.bottom;
-  const dataPath = pathFromPoints(
-    points.map((point) => ({ x: scale.x(point.position), y: scale.y(point.value) })),
-  );
+
+  const dataPoints = points.map((point) => ({
+    x: scale.x(point.position),
+    y: scale.y(point.value),
+  }));
+  const dataPath = pathFromPoints(dataPoints);
+  const areaPath = areaPathFromPoints(dataPoints, plotBottom);
+
   const labelStep = Math.max(1, Math.ceil(points.length / 10));
   const violationsByIndex = new Map<
     number,
@@ -108,8 +132,23 @@ export function ControlChart({
     `${spec.violations?.length ?? 0} ihlal`,
   ].join(', ');
 
+  // Legend items
+  const legendItems: LegendItem[] = [
+    { label: 'Veri', color: CHART_COLORS.series, type: 'line' },
+    { label: 'Merkez', color: CHART_COLORS.center, type: 'dash', dashArray: '4 4' },
+    { label: 'UCL/LCL', color: CHART_COLORS.ucl, type: 'dash', dashArray: '6 4' },
+    { label: 'USL/LSL', color: CHART_COLORS.usl, type: 'dash', dashArray: '7 4' },
+    { label: 'Hedef', color: CHART_COLORS.target, type: 'dash', dashArray: '2 4' },
+    { label: 'İhlal', color: CHART_COLORS.violation, type: 'dot' },
+  ];
+
+  const xTickPoints = points.map((point, idx) => ({
+    position: point.position,
+    label: spec.x_labels?.[point.index] ?? String(point.index + 1),
+  }));
+
   return (
-    <figure className="w-full rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+    <figure className="w-full rounded-lg border border-gray-200 bg-white p-4">
       {title ? (
         <figcaption className="mb-2 text-sm font-semibold text-gray-900">
           {title}
@@ -121,127 +160,210 @@ export function ControlChart({
         role="img"
         aria-label={ariaLabel}
       >
-        {showLegend ? (
-          <g aria-hidden="true" className="text-[10px] fill-gray-600">
-            <line x1="455" y1="20" x2="475" y2="20" className="stroke-gray-600" strokeWidth="2" />
-            <text x="480" y="23">Merkez</text>
-            <line x1="535" y1="20" x2="555" y2="20" className="stroke-gray-500" strokeDasharray="5 3" />
-            <text x="560" y="23">UCL/LCL</text>
-            <line x1="625" y1="20" x2="645" y2="20" className="stroke-danger" strokeDasharray="5 3" />
-            <text x="650" y="23">Spesifikasyon</text>
-            <circle cx="757" cy="20" r="4" className="fill-danger" />
-            <text x="766" y="23">İhlal</text>
+        <defs>
+          {/* Data area gradient */}
+          <linearGradient id={GRADIENT_DEFS.dataArea.id} x1="0" y1="0" x2="0" y2="1">
+            {GRADIENT_DEFS.dataArea.stops.map((stop, idx) => (
+              <stop
+                key={idx}
+                offset={stop.offset}
+                stopColor={stop.stopColor}
+                stopOpacity={stop.stopOpacity}
+              />
+            ))}
+          </linearGradient>
+          {/* Zone 1σ gradient */}
+          <linearGradient id={GRADIENT_DEFS.zone1Sigma.id} x1="0" y1="0" x2="0" y2="1">
+            {GRADIENT_DEFS.zone1Sigma.stops.map((stop, idx) => (
+              <stop
+                key={idx}
+                offset={stop.offset}
+                stopColor={stop.stopColor}
+                stopOpacity={stop.stopOpacity}
+              />
+            ))}
+          </linearGradient>
+          {/* Zone 2σ gradient */}
+          <linearGradient id={GRADIENT_DEFS.zone2Sigma.id} x1="0" y1="0" x2="0" y2="1">
+            {GRADIENT_DEFS.zone2Sigma.stops.map((stop, idx) => (
+              <stop
+                key={idx}
+                offset={stop.offset}
+                stopColor={stop.stopColor}
+                stopOpacity={stop.stopOpacity}
+              />
+            ))}
+          </linearGradient>
+          {/* Zone 3σ gradient */}
+          <linearGradient id={GRADIENT_DEFS.zone3Sigma.id} x1="0" y1="0" x2="0" y2="1">
+            {GRADIENT_DEFS.zone3Sigma.stops.map((stop, idx) => (
+              <stop
+                key={idx}
+                offset={stop.offset}
+                stopColor={stop.stopColor}
+                stopOpacity={stop.stopOpacity}
+              />
+            ))}
+          </linearGradient>
+        </defs>
+
+        {/* Y-axis grid and ticks */}
+        {renderYAxis({
+          scale,
+          ticks: yTicks,
+          padding,
+          width,
+          labelFormatter: (v) => formatNumber(v),
+        })}
+
+        {/* X baseline */}
+        {renderXBaseline({ padding, width, plotBottom })}
+
+        {/* Zone bands (3σ regions) */}
+        {spec.zones && spec.sigma !== undefined && Number.isFinite(spec.sigma) ? (
+          <g aria-hidden="true">
+            {/* Zone C: 2σ to 3σ (outer) - both sides */}
+            {[
+              { upper: spec.zones.two_sigma_upper, lower: spec.zones.two_sigma_lower, id: GRADIENT_DEFS.zone3Sigma.id, mult: 3 },
+              { upper: spec.zones.one_sigma_upper, lower: spec.zones.one_sigma_lower, id: GRADIENT_DEFS.zone2Sigma.id, mult: 2 },
+              { upper: spec.center + spec.sigma, lower: spec.center - spec.sigma, id: GRADIENT_DEFS.zone1Sigma.id, mult: 1 },
+            ].map((zone, zoneIdx) => {
+              const sigma = spec.sigma!;
+              const upper = zone.upper ?? (spec.center + zone.mult * sigma);
+              const lower = zone.lower ?? (spec.center - zone.mult * sigma);
+              if (!Number.isFinite(upper) || !Number.isFinite(lower)) return null;
+              const yUpper = scale.y(upper);
+              const yLower = scale.y(lower);
+              if (yUpper >= yLower) return null; // Invalid
+              return (
+                <rect
+                  key={`zone-band-${zoneIdx}`}
+                  x={padding.left}
+                  y={yUpper}
+                  width={plotRight - padding.left}
+                  height={yLower - yUpper}
+                  fill={`url(#${zone.id})`}
+                />
+              );
+            })}
           </g>
         ) : null}
 
-        {yTicks.map((tick) => (
-          <g key={`y-${tick}`}>
-            <line
-              x1={padding.left}
-              y1={scale.y(tick)}
-              x2={width - padding.right}
-              y2={scale.y(tick)}
-              className="stroke-gray-100"
-            />
-            <text
-              x={padding.left - 8}
-              y={scale.y(tick) + 4}
-              textAnchor="end"
-              className="fill-gray-500 text-[10px] tabular-nums"
-            >
-              {formatNumber(tick)}
-            </text>
-          </g>
-        ))}
-
+        {/* Center line */}
         <line
           x1={padding.left}
-          y1={plotBottom}
-          x2={width - padding.right}
-          y2={plotBottom}
-          className="stroke-gray-300"
+          y1={scale.y(spec.center)}
+          x2={plotRight}
+          y2={scale.y(spec.center)}
+          stroke={CHART_COLORS.center}
+          strokeWidth={1.5}
+          strokeDasharray="4 4"
         />
 
-        {spec.zones ? (
-          <g aria-hidden="true" className="stroke-gray-300" strokeDasharray="3 4">
-            {[
-              spec.zones.one_sigma_upper,
-              spec.zones.one_sigma_lower,
-              spec.zones.two_sigma_upper,
-              spec.zones.two_sigma_lower,
-            ].map((value, index) =>
-              value === undefined || !Number.isFinite(value) ? null : (
-                <line
-                  key={`zone-${index}`}
-                  x1={padding.left}
-                  y1={scale.y(value)}
-                  x2={width - padding.right}
-                  y2={scale.y(value)}
-                />
-              ),
-            )}
-          </g>
-        ) : null}
-
+        {/* UCL / LCL */}
         <line
           x1={padding.left}
           y1={scale.y(spec.ucl)}
-          x2={width - padding.right}
+          x2={plotRight}
           y2={scale.y(spec.ucl)}
-          className="stroke-gray-500"
+          stroke={CHART_COLORS.ucl}
+          strokeWidth={1.5}
           strokeDasharray="6 4"
         />
         <line
           x1={padding.left}
           y1={scale.y(spec.lcl)}
-          x2={width - padding.right}
+          x2={plotRight}
           y2={scale.y(spec.lcl)}
-          className="stroke-gray-500"
+          stroke={CHART_COLORS.lcl}
+          strokeWidth={1.5}
           strokeDasharray="6 4"
         />
-        <line
-          x1={padding.left}
-          y1={scale.y(spec.center)}
-          x2={width - padding.right}
-          y2={scale.y(spec.center)}
-          className="stroke-gray-600"
-          strokeWidth="2"
-        />
 
+        {/* Spec limits with badges */}
         {spec.spec_limits?.usl !== undefined && Number.isFinite(spec.spec_limits.usl) ? (
-          <line
-            x1={padding.left}
-            y1={scale.y(spec.spec_limits.usl)}
-            x2={width - padding.right}
-            y2={scale.y(spec.spec_limits.usl)}
-            className="stroke-danger"
-            strokeDasharray="7 4"
-          />
+          <g>
+            <line
+              x1={padding.left}
+              y1={scale.y(spec.spec_limits.usl)}
+              x2={plotRight}
+              y2={scale.y(spec.spec_limits.usl)}
+              stroke={CHART_COLORS.usl}
+              strokeWidth={1.5}
+              strokeDasharray="7 4"
+            />
+            <text
+              x={plotRight - 4}
+              y={scale.y(spec.spec_limits.usl) - 4}
+              textAnchor="end"
+              fill={CHART_COLORS.usl}
+              fontSize={CHART_FONT.badge}
+              fontWeight={500}
+              fontFamily="system-ui, -apple-system, sans-serif"
+            >
+              USL {formatNumber(spec.spec_limits.usl)}
+            </text>
+          </g>
         ) : null}
         {spec.spec_limits?.lsl !== undefined && Number.isFinite(spec.spec_limits.lsl) ? (
-          <line
-            x1={padding.left}
-            y1={scale.y(spec.spec_limits.lsl)}
-            x2={width - padding.right}
-            y2={scale.y(spec.spec_limits.lsl)}
-            className="stroke-danger"
-            strokeDasharray="7 4"
-          />
+          <g>
+            <line
+              x1={padding.left}
+              y1={scale.y(spec.spec_limits.lsl)}
+              x2={plotRight}
+              y2={scale.y(spec.spec_limits.lsl)}
+              stroke={CHART_COLORS.lsl}
+              strokeWidth={1.5}
+              strokeDasharray="7 4"
+            />
+            <text
+              x={plotRight - 4}
+              y={scale.y(spec.spec_limits.lsl) - 4}
+              textAnchor="end"
+              fill={CHART_COLORS.lsl}
+              fontSize={CHART_FONT.badge}
+              fontWeight={500}
+              fontFamily="system-ui, -apple-system, sans-serif"
+            >
+              LSL {formatNumber(spec.spec_limits.lsl)}
+            </text>
+          </g>
         ) : null}
         {spec.spec_limits?.target !== undefined && Number.isFinite(spec.spec_limits.target) ? (
-          <line
-            x1={padding.left}
-            y1={scale.y(spec.spec_limits.target)}
-            x2={width - padding.right}
-            y2={scale.y(spec.spec_limits.target)}
-            className="stroke-success"
-            strokeDasharray="2 4"
-            strokeWidth="1.5"
-          />
+          <g>
+            <line
+              x1={padding.left}
+              y1={scale.y(spec.spec_limits.target)}
+              x2={plotRight}
+              y2={scale.y(spec.spec_limits.target)}
+              stroke={CHART_COLORS.target}
+              strokeWidth={1.5}
+              strokeDasharray="2 4"
+            />
+            <text
+              x={plotRight - 4}
+              y={scale.y(spec.spec_limits.target) - 4}
+              textAnchor="end"
+              fill={CHART_COLORS.target}
+              fontSize={CHART_FONT.badge}
+              fontWeight={500}
+              fontFamily="system-ui, -apple-system, sans-serif"
+            >
+              Hedef {formatNumber(spec.spec_limits.target)}
+            </text>
+          </g>
         ) : null}
 
-        <path d={dataPath} className="fill-none stroke-primary" strokeWidth="2" />
+        {/* Area fill under data line */}
+        <path
+          d={areaPath}
+          fill="url(#data-area-gradient)"
+        />
 
+        {/* Data line */}
+        <path d={dataPath} fill="none" stroke={CHART_COLORS.series} strokeWidth={2} />
+
+        {/* Data points with violations */}
         {points.map((point) => {
           const x = scale.x(point.position);
           const y = scale.y(point.value);
@@ -249,41 +371,46 @@ export function ControlChart({
 
           return (
             <g key={point.index}>
-              <circle cx={x} cy={y} r="3" className="fill-primary stroke-white" strokeWidth="1.5">
+              {/* Main data point */}
+              <circle
+                cx={x}
+                cy={y}
+                r={3}
+                fill={CHART_COLORS.series}
+                stroke={CHART_COLORS.white}
+                strokeWidth={1.5}
+              >
                 <title>{`${spec.x_labels?.[point.index] ?? point.index + 1}: ${formatNumber(point.value)}`}</title>
               </circle>
+              {/* Violation markers - modern "map pin" style */}
               {pointViolations.map((violation, violationIndex) => (
                 <circle
                   key={`${point.index}-${violation.rule}-${violationIndex}`}
                   cx={x}
                   cy={y}
-                  r="5.5"
-                  className="fill-danger stroke-white"
-                  strokeWidth="2"
+                  r={4}
+                  fill={CHART_COLORS.violation}
+                  stroke={CHART_COLORS.white}
+                  strokeWidth={1.5}
                 >
-                  <title>{violation.label_tr ?? 'Bilinmeyen ihlal'}</title>
+                  <title>{violation.label_tr ?? 'Kural ihlali'}</title>
                 </circle>
               ))}
             </g>
           );
         })}
 
-        {points.map((point) => {
-          if (point.position % labelStep !== 0 && point.position !== points.length - 1) {
-            return null;
-          }
-          return (
-            <text
-              key={`x-label-${point.index}`}
-              x={scale.x(point.position)}
-              y={plotBottom + 18}
-              textAnchor="middle"
-              className="fill-gray-500 text-[10px] tabular-nums"
-            >
-              {spec.x_labels?.[point.index] ?? point.index + 1}
-            </text>
-          );
+        {/* X-axis tick labels */}
+        {renderXTickLabels({
+          scale,
+          points: xTickPoints,
+          padding,
+          plotBottom,
+          labelStep,
         })}
+
+        {/* Legend */}
+        {showLegend && renderLegend(legendItems, padding.left + 40, 16, 130)}
       </svg>
     </figure>
   );
