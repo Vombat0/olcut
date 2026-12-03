@@ -25,6 +25,7 @@ from analyses.spc.capability import capability_analysis
 from analyses.spc.control_charts import imr_chart, xbar_r_chart
 from analyses.spc.quality_dashboard import quality_dashboard
 from analyses.basic import two_sample_t, one_way_anova
+from analyses.msa import gage_rr
 
 
 # --------------------------------------------------------------------------- #
@@ -192,12 +193,19 @@ ANALYSIS_META: Dict[str, Dict[str, Any]] = {
         "requires": ["value_column", "group_column"],
         "optional": ["alpha", "posthoc", "ci_level"],
     },
+    "gage_rr": {
+        "name_tr": "Gage R&R (Çapraz)",
+        "description_tr": "Çapraz Gage R&R analizi (ANOVA ve Xbar-R yöntemleri, AIAG MSA 4. Baskı)",
+        "requires": ["part_column", "operator_column", "value_column"],
+        "optional": ["method", "tolerance", "process_variation"],
+    },
 }
 
 _CATEGORIES = [
     ("spc", "Süreç Kontrolü", ["imr_chart", "xbar_r_chart", "quality_dashboard"]),
     ("capability", "Süreç Yeterliliği", ["capability"]),
     ("basic", "Temel İstatistik", ["descriptive", "normality", "two_sample_t", "one_way_anova"]),
+    ("msa", "Ölçüm Sistemleri Analizi", ["gage_rr"]),
 ]
 
 _DECISION_KEYS = ("decision", "decision_tr", "icon", "color", "recommended_actions")
@@ -400,6 +408,10 @@ TITLE_BY_ID = {
     "qq_plot": "Normal Olasılık Grafiği",
     "trend": "Zaman Trendi",
     "pareto": "Pareto Grafiği",
+    "gage_components": "Gage Bileşenleri",
+    "gage_interaction": "Operatör × Parça Etkileşimi",
+    "gage_operator_xbar": "Operatör Başına Ortalama (X̄)",
+    "gage_operator_r": "Operatör Başına Açıklık (R)",
 }
 
 
@@ -771,6 +783,25 @@ def run_analysis(dataset_id: str, analysis_id: str, params: Dict[str, Any]) -> D
         if len(groups) < 2:
             raise CoreError("INVALID_GROUPS", "ANOVA için en az 2 grup olmalı.")
         engine_result = one_way_anova(groups, alpha=params.get("alpha", 0.05), posthoc=params.get("posthoc", "tukey"))
+
+    elif analysis_id == "gage_rr":
+        pc = params["part_column"]
+        oc = params["operator_column"]
+        vc = params["value_column"]
+        method = params.get("method", "anova")
+        tolerance = params.get("tolerance")
+        process_variation = params.get("process_variation")
+
+        # Veri setini motor fonksiyonuna doğrudan geçir (motor içindeki _clean_gage_data halleder)
+        engine_result = gage_rr(
+            dataset,
+            part_column=pc,
+            operator_column=oc,
+            value_column=vc,
+            method=method,
+            tolerance=tolerance,
+            process_variation=process_variation,
+        )
 
     else:
         try:

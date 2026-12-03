@@ -31,20 +31,29 @@ class TestBrowserAPI:
         assert result["status"] == "ok"
         assert result["service"] == "compute"
         assert result["version"] == "0.2.0"
-        assert result["analyses"] == 8
+        assert result["analyses"] == 9
         assert "timestamp" in result
 
-    def test_catalog_eight_analyses(self):
-        """catalog → 3 kategori, 8 analiz."""
+    def test_catalog_nine_analyses(self):
+        """catalog → 4 kategori, 9 analiz (msa eklendi)."""
         result = dispatch("catalog", {})
         cats = result["categories"]
-        assert {c["id"] for c in cats} == {"spc", "capability", "basic"}
+        assert {c["id"] for c in cats} == {"spc", "capability", "basic", "msa"}
         total = sum(len(c["analyses"]) for c in cats)
-        assert total == 8
+        assert total == 9
         for cat in cats:
             assert cat["name_tr"]
             for a in cat["analyses"]:
                 assert {"id", "name_tr", "description_tr", "requires", "optional"} <= set(a)
+
+        # msa kategorisi ve gage_rr analizi doğrula
+        msa_cat = next(c for c in cats if c["id"] == "msa")
+        assert msa_cat["name_tr"] == "Ölçüm Sistemleri Analizi"
+        assert len(msa_cat["analyses"]) == 1
+        gage = msa_cat["analyses"][0]
+        assert gage["id"] == "gage_rr"
+        assert gage["requires"] == ["part_column", "operator_column", "value_column"]
+        assert "method" in gage["optional"]
 
     def test_upload_dataset_turkish_csv(self):
         """Türkçe CSV yükle → dataset dict, cap_mm kolonu var."""

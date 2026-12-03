@@ -26,6 +26,10 @@ TITLE_BY_ID = {
     "qq_plot": "Normal Olasılık Grafiği",
     "trend": "Zaman Trendi",
     "pareto": "Pareto Grafiği",
+    "gage_components": "Gage Bileşenleri",
+    "gage_interaction": "Operatör × Parça Etkileşimi",
+    "gage_operator_xbar": "Operatör Başına Ortalama (X̄)",
+    "gage_operator_r": "Operatör Başına Açıklık (R)",
 }
 
 

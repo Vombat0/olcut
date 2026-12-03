@@ -67,7 +67,7 @@ def dispatch(command: str, payload: Dict[str, Any]) -> Dict[str, Any]:
                 "status": "ok",
                 "service": "compute",
                 "version": "0.2.0",
-                "analyses": 8,
+                "analyses": 9,
                 "timestamp": __import__("datetime").datetime.utcnow().isoformat() + "Z",
             }
 
