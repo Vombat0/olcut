@@ -530,8 +530,12 @@ def to_ui_graph(motor_graph: dict) -> dict:
             gg["name"] = gg.pop("group", gg.get("name"))
             renamed.append(gg)
         ui_spec = {"groups": renamed}
+    elif graph_type in ("gage_components", "gage_interaction", "gage_operator_xbar", "gage_operator_r"):
+        # Gage R&R grafikleri: spec'i olduğu gibi geçir, title_tr ekle
+        ui_spec = dict(spec)
     else:
-        return dict(motor_graph)
+        # Bilinmeyen tip: olduğu gibi geçir ama title_tr ekle
+        ui_spec = dict(spec)
 
     ui = {k: v for k, v in motor_graph.items() if k != "spec"}
     ui["spec"] = ui_spec
