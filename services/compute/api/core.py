@@ -22,8 +22,9 @@ from data.ingest import read_file
 from data.dataset import from_pandas_df, Dataset, Column
 from analyses.pipeline import attach_checks
 from analyses.spc.capability import capability_analysis
-from analyses.spc.control_charts import imr_chart, xbar_r_chart
+from analyses.spc.control_charts import imr_chart, xbar_r_chart, xbar_s_chart, p_chart, np_chart, c_chart, u_chart
 from analyses.spc.quality_dashboard import quality_dashboard
+from analyses.spc.pareto import pareto_analysis
 from analyses.basic import two_sample_t, one_way_anova
 from analyses.msa import gage_rr
 
@@ -199,14 +200,57 @@ ANALYSIS_META: Dict[str, Dict[str, Any]] = {
         "requires": ["part_column", "operator_column", "value_column"],
         "optional": ["method", "tolerance", "process_variation"],
     },
+    "xbar_s_chart": {
+        "name_tr": "X̄-S Kontrol Kartı",
+        "description_tr": "Alt gruplu ölçümlerde ortalama ve standart sapma ile kararlılık takibi",
+        "requires": ["value_column", "subgroup_size"],
+        "optional": ["usl", "lsl", "target", "stage", "rules"],
+    },
+    "p_chart": {
+        "name_tr": "P Kartı (Hatalı Birim Oranı)",
+        "description_tr": "Değişken alt grup boyutunda hatalı birim oranı kontrol kartı",
+        "requires": ["defectives_column", "sample_sizes_column"],
+        "optional": ["stage", "rules"],
+    },
+    "np_chart": {
+        "name_tr": "NP Kartı (Hatalı Birim Sayısı)",
+        "description_tr": "Sabit alt grup boyutunda hatalı birim sayısı kontrol kartı",
+        "requires": ["defectives_column", "sample_sizes_column"],
+        "optional": ["stage", "rules"],
+    },
+    "c_chart": {
+        "name_tr": "C Kartı (Hata Sayısı)",
+        "description_tr": "Sabit fırsat alanında kusur sayısı kontrol kartı",
+        "requires": ["defects_column"],
+        "optional": ["stage", "rules"],
+    },
+    "u_chart": {
+        "name_tr": "U Kartı (Birim Başına Hata)",
+        "description_tr": "Değişken fırsat alanında birim başına kusur sayısı kontrol kartı",
+        "requires": ["defects_column", "sample_sizes_column"],
+        "optional": ["stage", "rules"],
+    },
+    "pareto": {
+        "name_tr": "Pareto Analizi",
+        "description_tr": "Kategorileri sıklığa göre sıralama, kümülatif %80 eşiği ve 'Diğer' birleştirme",
+        "requires": ["category_column", "value_column"],
+        "optional": ["pareto_threshold", "combine_others_threshold", "value_field"],
+    },
 }
 
 _CATEGORIES = [
-    ("spc", "Süreç Kontrolü", ["imr_chart", "xbar_r_chart", "quality_dashboard"]),
+    ("spc", "Süreç Kontrolü", [
+        "imr_chart", "xbar_r_chart", "xbar_s_chart",
+        "p_chart", "np_chart", "c_chart", "u_chart",
+        "quality_dashboard", "pareto",
+    ]),
     ("capability", "Süreç Yeterliliği", ["capability"]),
     ("basic", "Temel İstatistik", ["descriptive", "normality", "two_sample_t", "one_way_anova"]),
     ("msa", "Ölçüm Sistemleri Analizi", ["gage_rr"]),
 ]
+
+# core.py'de yeni bağlanan analizler (X̄-S, nitelik kartları, Pareto).
+_NEW_SPC_ANALYSES = ("xbar_s_chart", "p_chart", "np_chart", "c_chart", "u_chart", "pareto")
 
 _DECISION_KEYS = ("decision", "decision_tr", "icon", "color", "recommended_actions")
 
@@ -336,6 +380,178 @@ def _subgroup(params: Dict[str, Any]) -> int:
     return int(params.get("subgroup_size", 5))
 
 
+def _raw_series(dataset: Any, name: str) -> Any:
+    """Ham kolon verisini (tip dönüşümsüz) döndürür; kolon yoksa CoreError."""
+    df = getattr(dataset, "df", None)
+    if df is not None and hasattr(df, "columns") and name in df.columns:
+        return df[name]
+    columns = getattr(dataset, "columns", None)
+    if columns is None and isinstance(dataset, dict):
+        columns = dataset.get("columns")
+    if columns is not None:
+        for col in columns:
+            cname = col.get("name") if isinstance(col, dict) else getattr(col, "name", None)
+            if cname == name:
+                return col.get("values") if isinstance(col, dict) else getattr(col, "values", None)
+    raise CoreError(
+        "MISSING_PARAM",
+        f"'{name}' kolonu veri setinde bulunamadı — lütfen kolon adını kontrol edin."
+    )
+
+
+def _numeric_pairs(dataset: Any, name_a: str, name_b: str):
+    """İki sayısal kolonu SATIR BAZLI eşleştirerek çeker.
+
+    p/np/u kartlarında hatalı sayısı ile örneklem boyutu (fırsat alanı) aynı
+    satıra ait olmalıdır; tek kolonda eksik/NaN olan satır ikisinden de düşer.
+    """
+    raw_a = _raw_series(dataset, name_a)
+    raw_b = _raw_series(dataset, name_b)
+    try:
+        arr_a = np.asarray(raw_a, dtype=np.float64).ravel()
+        arr_b = np.asarray(raw_b, dtype=np.float64).ravel()
+    except (TypeError, ValueError):
+        raise CoreError(
+            "ANALYSIS_FAILED",
+            f"'{name_a}' ve '{name_b}' kolonları sayısal değil — nitel kontrol "
+            "kartları için iki sayısal kolon seçin."
+        ) from None
+    if arr_a.shape[0] != arr_b.shape[0]:
+        raise CoreError(
+            "ANALYSIS_FAILED",
+            f"'{name_a}' ({arr_a.shape[0]}) ve '{name_b}' ({arr_b.shape[0]}) "
+            "kolon uzunlukları eşit olmalıdır."
+        )
+    mask = ~(np.isnan(arr_a) | np.isnan(arr_b))
+    arr_a, arr_b = arr_a[mask], arr_b[mask]
+    if arr_a.size == 0:
+        raise CoreError(
+            "ANALYSIS_FAILED",
+            f"'{name_a}' / '{name_b}' kolonlarında eşleşen kullanılabilir "
+            "sayısal gözlem yok."
+        )
+    return arr_a, arr_b
+
+
+def _category_value_pairs(dataset: Any, category_column: str, value_column: str):
+    """Kategori kolonu + sayısal değer kolonunu satır bazlı eşleştirir.
+
+    Pareto girdisi için: kategori eksik veya değer NaN/Inf olan satırlar düşer.
+    """
+    raw_cat = _raw_series(dataset, category_column)
+    raw_val = _raw_series(dataset, value_column)
+    try:
+        arr_v = np.asarray(raw_val, dtype=np.float64).ravel()
+    except (TypeError, ValueError):
+        raise CoreError(
+            "ANALYSIS_FAILED",
+            f"'{value_column}' kolonu sayısal değil — Pareto için frekans "
+            "(veya maliyet) değerleri sayısal bir kolonda olmalıdır."
+        ) from None
+    try:
+        cats = list(raw_cat)
+    except TypeError:
+        cats = [raw_cat]
+    if len(cats) != arr_v.shape[0]:
+        raise CoreError(
+            "ANALYSIS_FAILED",
+            f"'{category_column}' ({len(cats)}) ve '{value_column}' "
+            f"({arr_v.shape[0]}) kolon uzunlukları eşit olmalıdır."
+        )
+    pairs = []
+    for c, v in zip(cats, arr_v):
+        if c is None or (isinstance(c, float) and c != c):
+            continue
+        if not np.isfinite(v):
+            continue
+        pairs.append((str(c), float(v)))
+    if not pairs:
+        raise CoreError(
+            "ANALYSIS_FAILED",
+            "Pareto için kullanılabilir kategori/değer çifti yok — kolonları "
+            "kontrol edin."
+        )
+    return pairs
+
+
+def _stage_labels(dataset: Any, params: Dict[str, Any]) -> Optional[List[str]]:
+    """``stage`` parametresini çözer.
+
+    - ``None`` → None (tek aşama)
+    - liste → etiket listesi olduğu gibi
+    - metin → veri setindeki kolon adı; değerleri aşama etiketi olarak kullanılır
+    """
+    stage = params.get("stage")
+    if stage is None:
+        return None
+    if isinstance(stage, (list, tuple)):
+        return [str(s) for s in stage]
+    if isinstance(stage, str):
+        raw = _raw_series(dataset, stage)
+        try:
+            vals = list(raw)
+        except TypeError:
+            vals = [raw]
+        if any(v is None or (isinstance(v, float) and v != v) for v in vals):
+            raise CoreError(
+                "ANALYSIS_FAILED",
+                f"'{stage}' aşama kolonunda eksik değer var — aşama etiketleri "
+                "tam olmalıdır."
+            )
+        return [str(v) for v in vals]
+    return None
+
+
+def _run_spc_analysis(dataset: Any, analysis_id: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    """X̄-S, nitelik kartları (P/NP/C/U) ve Pareto motor çağrıları.
+
+    Kayıt kalıbı ``imr_chart``/``xbar_r_chart`` ile birebir aynı: kolon çekme +
+    sayısal doğrulama → motor fonksiyonu. p/np için negatif veya tamsayı
+    olmayan hatalı birim sayıları burada CoreError'a çevrilir; motorun kendi
+    doğrulamaları (d > n, n < 1, ...) ValueError olarak fırlar ve çağıran
+    tarafta CoreError('ANALYSIS_FAILED') sarılır.
+    """
+    stage = _stage_labels(dataset, params)
+    rules = params.get("rules")
+
+    if analysis_id == "xbar_s_chart":
+        values = _column_values(dataset, params["value_column"])
+        return xbar_s_chart(values, subgroup_size=_subgroup(params), stage=stage, rules=rules)
+
+    if analysis_id in ("p_chart", "np_chart"):
+        d, n = _numeric_pairs(dataset, params["defectives_column"], params["sample_sizes_column"])
+        d_name = params["defectives_column"]
+        if np.any(d < 0) or np.any(d != np.round(d)):
+            raise CoreError(
+                "ANALYSIS_FAILED",
+                f"'{d_name}' kolonu negatif veya tamsayı olmayan hatalı birim "
+                "sayıları içeriyor — P/NP kartı için 0 ile örneklem boyutu "
+                "arasında tam sayı değerler gerekir."
+            )
+        if analysis_id == "p_chart":
+            return p_chart(d, n, stage=stage, rules=rules)
+        return np_chart(d, n, stage=stage, rules=rules)
+
+    if analysis_id == "c_chart":
+        defects = _column_values(dataset, params["defects_column"])
+        return c_chart(defects, stage=stage, rules=rules)
+
+    if analysis_id == "u_chart":
+        d, a = _numeric_pairs(dataset, params["defects_column"], params["sample_sizes_column"])
+        return u_chart(d, a, stage=stage, rules=rules)
+
+    # pareto — motor {'category', value_field} kayıt listesi bekler.
+    pairs = _category_value_pairs(dataset, params["category_column"], params["value_column"])
+    value_field = params.get("value_field") or "count"
+    rows = [{"category": c, value_field: v} for c, v in pairs]
+    return pareto_analysis(
+        rows,
+        combine_others_threshold=params.get("combine_others_threshold", 5.0),
+        value_field=value_field,
+        pareto_threshold=params.get("pareto_threshold", 80.0),
+    )
+
+
 def _descriptive_compute(values: np.ndarray) -> Dict[str, Any]:
     arr = np.asarray(values, dtype=np.float64)
     arr = arr[~np.isnan(arr)]
@@ -404,6 +620,11 @@ TITLE_BY_ID = {
     "mr_chart": "Hareketli Aralık (MR) Kartı",
     "xbar_chart": "X̄ (Ortalama) Kartı",
     "r_chart": "R (Açıklık) Kartı",
+    "xbar_s_chart": "X̄-S Kontrol Kartı",
+    "p_chart": "P (Hatalı Birim Oranı) Kartı",
+    "np_chart": "NP (Hatalı Birim Sayısı) Kartı",
+    "c_chart": "C (Hata Sayısı) Kartı",
+    "u_chart": "U (Birim Başına Hata) Kartı",
     "histogram": "Dağılım Histogramı",
     "qq_plot": "Normal Olasılık Grafiği",
     "trend": "Zaman Trendi",
@@ -444,6 +665,11 @@ def _flatten_violations(limit_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]
     return out
 
 
+def _varies(values: List[Any]) -> bool:
+    """Değer listesi gerçekten değişiyor mu (None güvenli)?"""
+    return any(v != values[0] for v in values[1:]) if values else False
+
+
 def _control_chart_ui_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     limit_rows = _limit_rows(spec)
     series = spec.get("values")
@@ -471,6 +697,15 @@ def _control_chart_ui_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
         "sigma": sigma,
         "violations": _flatten_violations(limit_rows),
     }
+    # Değişken alt grup boyutlu kartlar (P/U; değişken n'de NP/X̄): her noktanın
+    # kendi kontrol limiti vardır. Sabit ucl/lcl skalerleri sözleşmede korunur;
+    # nokta bazlı limitler EK alan olarak taşınır (sözleşmeye ekleme, kırma değil).
+    ucl_series = [r.get("ucl") for r in limit_rows]
+    lcl_series = [r.get("lcl") for r in limit_rows]
+    if _varies(ucl_series) or _varies(lcl_series):
+        ui["ucl_series"] = ucl_series
+        ui["lcl_series"] = lcl_series
+        ui["cl_series"] = [r.get("cl") for r in limit_rows]
     for extra in ("spec_limits", "zones"):
         if spec.get(extra) is not None:
             ui[extra] = spec[extra]
@@ -810,6 +1045,16 @@ def run_analysis(dataset_id: str, analysis_id: str, params: Dict[str, Any]) -> D
             tolerance=tolerance,
             process_variation=process_variation,
         )
+
+    elif analysis_id in _NEW_SPC_ANALYSES:
+        # X̄-S, P/NP/C/U nitel kartları ve Pareto — imr/xbar_r kalıbıyla aynı
+        # akış: kolon çekme + doğrulama motor içinde/yardımcıda, ValueError → CoreError.
+        try:
+            engine_result = _run_spc_analysis(dataset, analysis_id, params)
+        except CoreError:
+            raise
+        except ValueError as exc:
+            raise CoreError("ANALYSIS_FAILED", str(exc))
 
     else:
         try:

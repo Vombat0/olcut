@@ -31,20 +31,24 @@ class TestBrowserAPI:
         assert result["status"] == "ok"
         assert result["service"] == "compute"
         assert result["version"] == "0.2.0"
-        assert result["analyses"] == 9
+        assert result["analyses"] == 15
         assert "timestamp" in result
 
-    def test_catalog_nine_analyses(self):
-        """catalog → 4 kategori, 9 analiz (msa eklendi)."""
+    def test_catalog_fifteen_analyses(self):
+        """catalog → 4 kategori, 15 analiz (nitel kartlar + X̄-S + Pareto eklendi)."""
         result = dispatch("catalog", {})
         cats = result["categories"]
         assert {c["id"] for c in cats} == {"spc", "capability", "basic", "msa"}
         total = sum(len(c["analyses"]) for c in cats)
-        assert total == 9
+        assert total == 15
         for cat in cats:
             assert cat["name_tr"]
             for a in cat["analyses"]:
                 assert {"id", "name_tr", "description_tr", "requires", "optional"} <= set(a)
+
+        # spc kategorisinde yeni analizler
+        spc_ids = {a["id"] for a in next(c for c in cats if c["id"] == "spc")["analyses"]}
+        assert {"xbar_s_chart", "p_chart", "np_chart", "c_chart", "u_chart", "pareto"} <= spc_ids
 
         # msa kategorisi ve gage_rr analizi doğrula
         msa_cat = next(c for c in cats if c["id"] == "msa")
@@ -224,6 +228,174 @@ class TestBrowserAPI:
         })
         assert "error" in result
         assert result["code"] == "MISSING_PARAM"
+
+
+P_CHART_CSV = SAMPLES_DIR / "uygun_degil_p.csv"
+PARETO_CSV = SAMPLES_DIR / "hata_turleri.csv"
+
+
+class TestNewControlCharts:
+    """Nitel kartlar (P/NP/C/U), X̄-S ve Pareto — browser_api üzerinden uçtan uca."""
+
+    def _upload(self, path: Path, name: str) -> str:
+        assert path.exists(), f"Örnek dosya yok: {path}"
+        res = dispatch("upload_dataset", {"filename": name, "content_base64": _read_b64(path)})
+        return res["dataset_id"]
+
+    def test_p_chart_run(self):
+        """P kartı: değişken n, nokta bazlı limitler, kastı yüksek günler ihlal üretir."""
+        dataset_id = self._upload(P_CHART_CSV, "uygun_degil_p.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "p_chart",
+            "params": {"defectives_column": "hatali", "sample_sizes_column": "kontrol_edilen"},
+        })
+        assert res["status"] == "ok"
+        assert res["analysis_id"] == "p_chart"
+        graph = res["graphs"][0]
+        assert graph["type"] == "control_chart"
+        assert graph["title_tr"] == "P (Hatalı Birim Oranı) Kartı"
+        spec = graph["spec"]
+        assert len(spec["series"]) == 30
+        # Değişken alt grup boyutu → nokta bazlı limit serileri taşınmalı
+        assert len(spec["ucl_series"]) == 30
+        assert len(spec["lcl_series"]) == 30
+        assert len(spec["cl_series"]) == 30
+        # p̄ ≈ %4,5 (veri seed=42 ile üretildi)
+        assert 0.03 < res["scalars"]["cl"]["value"] < 0.06
+        assert res["scalars"]["n_subgroups"]["value"] == 30
+        # Kastı yüksek 2 gün (2026-11-19/20) Kural 1 ihlali üretmeli
+        assert res["scalars"]["n_violations"]["value"] >= 2
+        rule1_idx = {v["index"] for v in spec["violations"] if v["rule"] == 1}
+        assert {14, 15} <= rule1_idx
+        # CHART_CHECKS seti: 5 kontrol
+        assert len(res["checks"]) == 5
+
+    def test_np_chart_run_variable_n_warning(self):
+        """NP kartı: değişken n uyarısı + sonuç üretir."""
+        dataset_id = self._upload(P_CHART_CSV, "uygun_degil_p.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "np_chart",
+            "params": {"defectives_column": "hatali", "sample_sizes_column": "kontrol_edilen"},
+        })
+        assert res["status"] == "ok"
+        assert res["graphs"][0]["type"] == "control_chart"
+        assert any("sabit n bekleniyor" in w for w in res["warnings"])
+        assert len(res["graphs"][0]["spec"]["series"]) == 30
+
+    def test_u_chart_run(self):
+        """U kartı: hatalı/kontrol_edilen → birim başına kusur, nokta bazlı limitler."""
+        dataset_id = self._upload(P_CHART_CSV, "uygun_degil_p.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "u_chart",
+            "params": {"defects_column": "hatali", "sample_sizes_column": "kontrol_edilen"},
+        })
+        assert res["status"] == "ok"
+        spec = res["graphs"][0]["spec"]
+        assert res["graphs"][0]["type"] == "control_chart"
+        assert len(spec["series"]) == 30
+        assert "ucl_series" in spec and "lcl_series" in spec
+        assert res["scalars"]["n_subgroups"]["value"] == 30
+        assert len(res["checks"]) == 5
+
+    def test_c_chart_run(self):
+        """C kartı: tek kusur sayısı kolonu yeter."""
+        dataset_id = self._upload(P_CHART_CSV, "uygun_degil_p.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "c_chart",
+            "params": {"defects_column": "hatali"},
+        })
+        assert res["status"] == "ok"
+        assert res["graphs"][0]["type"] == "control_chart"
+        assert len(res["graphs"][0]["spec"]["series"]) == 30
+        assert res["scalars"]["n_subgroups"]["value"] == 30
+
+    def test_xbar_s_chart_run(self):
+        """X̄-S kartı: cap_mm, n=5 → 40 alt grup, S tablosu da olmalı."""
+        dataset_id = self._upload(TURKISH_CSV, "olcumler_turkce.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "xbar_s_chart",
+            "params": {"value_column": "cap_mm", "subgroup_size": 5},
+        })
+        assert res["status"] == "ok"
+        assert res["graphs"][0]["type"] == "control_chart"
+        assert res["graphs"][0]["title_tr"] == "X̄-S Kontrol Kartı"
+        assert res["scalars"]["n_subgroups"]["value"] == 40
+        assert res["scalars"]["sigma_within"]["value"] > 0
+        table_ids = [t["id"] for t in res["tables"]]
+        assert "chart_points" in table_ids and "s_points" in table_ids
+        assert len(res["checks"]) == 5
+
+    def test_pareto_run(self):
+        """Pareto: 8 kategori → 5 ana + 'Diğer', vital few = 4."""
+        dataset_id = self._upload(PARETO_CSV, "hata_turleri.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "pareto",
+            "params": {"category_column": "hata_tipi", "value_column": "frekans"},
+        })
+        assert res["status"] == "ok"
+        graph = res["graphs"][0]
+        assert graph["type"] == "pareto"
+        assert graph["title_tr"] == "Pareto Grafiği"
+        spec = graph["spec"]
+        bars = spec["bars"]
+        assert bars[0]["category"] == "Çizik" and bars[0]["count"] == 34.0
+        assert bars[-1]["category"] == "Diğer"
+        assert spec["threshold_line"] == 80.0
+        assert len(spec["cumulative_line"]) == len(bars)
+        assert res["scalars"]["total_count"]["value"] == 95.0
+        assert res["scalars"]["vital_few_count"]["value"] == 4.0
+        assert res["scalars"]["top_percent"]["value"] > 35.0
+        # Pareto motoru varsayım kontrolü üretmez — checks boş kalır
+        assert res["checks"] == []
+
+    def test_p_chart_fractional_defectives_error(self):
+        """P kartı: kesirli hatalı sayısı → ANALYSIS_FAILED (Türkçe mesaj)."""
+        bad_csv = "hatali;kontrol_edilen\n2,5;100\n3;100\n"
+        content_b64 = base64.b64encode(bad_csv.encode("utf-8")).decode()
+        up = dispatch("upload_dataset", {"filename": "bad.csv", "content_base64": content_b64})
+        res = dispatch("run_analysis", {
+            "dataset_id": up["dataset_id"],
+            "analysis_id": "p_chart",
+            "params": {"defectives_column": "hatali", "sample_sizes_column": "kontrol_edilen"},
+        })
+        assert "error" in res
+        assert res["code"] == "ANALYSIS_FAILED"
+        assert "tamsayı olmayan" in res["error"]
+
+    def test_missing_required_param_p_chart(self):
+        """P kartı: sample_sizes_column eksik → MISSING_PARAM."""
+        dataset_id = self._upload(P_CHART_CSV, "uygun_degil_p.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "p_chart",
+            "params": {"defectives_column": "hatali"},
+        })
+        assert "error" in res
+        assert res["code"] == "MISSING_PARAM"
+
+    def test_p_chart_stage_column(self):
+        """P kartı: stage kolon adı olarak verilir → aşamalı limitler."""
+        dataset_id = self._upload(P_CHART_CSV, "uygun_degil_p.csv")
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "p_chart",
+            "params": {
+                "defectives_column": "hatali",
+                "sample_sizes_column": "kontrol_edilen",
+                "stage": "hata_gunu",
+            },
+        })
+        assert res["status"] == "ok"
+        # Aşama etiketleri chart_points satırlarına taşınır (hayir/evet blokları)
+        chart_points = res["tables"][0]
+        stage_vals = {row["stage"] for row in chart_points["rows"]}
+        assert stage_vals == {"hayir", "evet"}
 
 
 if __name__ == "__main__":

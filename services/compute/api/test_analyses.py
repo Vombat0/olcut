@@ -38,16 +38,30 @@ def _run(dataset_id: str, analysis_id: str, **params):
 # --------------------------------------------------------------------------- #
 
 
-def test_catalog_four_categories_nine_analyses():
+def test_catalog_four_categories_fifteen_analyses():
     r = client.get("/api/analyses/catalog")
     assert r.status_code == 200
     cats = r.json()["categories"]
     assert {c["id"] for c in cats} == {"spc", "capability", "basic", "msa"}
-    assert sum(len(c["analyses"]) for c in cats) == 9
+    assert sum(len(c["analyses"]) for c in cats) == 15
     for cat in cats:
         assert cat["name_tr"]
         for a in cat["analyses"]:
             assert {"id", "name_tr", "description_tr", "requires", "optional"} <= set(a)
+
+    # spc kategorisi: nitel kartlar (P/NP/C/U), X̄-S ve Pareto eklendi
+    spc_cat = next(c for c in cats if c["id"] == "spc")
+    spc_ids = [a["id"] for a in spc_cat["analyses"]]
+    assert {"imr_chart", "xbar_r_chart", "xbar_s_chart", "p_chart", "np_chart",
+            "c_chart", "u_chart", "quality_dashboard", "pareto"} == set(spc_ids)
+    by_id = {a["id"]: a for a in spc_cat["analyses"]}
+    assert by_id["xbar_s_chart"]["requires"] == ["value_column", "subgroup_size"]
+    assert by_id["p_chart"]["requires"] == ["defectives_column", "sample_sizes_column"]
+    assert by_id["np_chart"]["requires"] == ["defectives_column", "sample_sizes_column"]
+    assert by_id["c_chart"]["requires"] == ["defects_column"]
+    assert by_id["u_chart"]["requires"] == ["defects_column", "sample_sizes_column"]
+    assert by_id["pareto"]["requires"] == ["category_column", "value_column"]
+    assert by_id["pareto"]["name_tr"] == "Pareto Analizi"
 
     # msa kategorisi ve gage_rr analizi doğrula
     msa_cat = next(c for c in cats if c["id"] == "msa")

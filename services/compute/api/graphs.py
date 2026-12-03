@@ -22,6 +22,11 @@ TITLE_BY_ID = {
     "mr_chart": "Hareketli Aralık (MR) Kartı",
     "xbar_chart": "X̄ (Ortalama) Kartı",
     "r_chart": "R (Açıklık) Kartı",
+    "xbar_s_chart": "X̄-S Kontrol Kartı",
+    "p_chart": "P (Hatalı Birim Oranı) Kartı",
+    "np_chart": "NP (Hatalı Birim Sayısı) Kartı",
+    "c_chart": "C (Hata Sayısı) Kartı",
+    "u_chart": "U (Birim Başına Hata) Kartı",
     "histogram": "Dağılım Histogramı",
     "qq_plot": "Normal Olasılık Grafiği",
     "trend": "Zaman Trendi",
@@ -66,6 +71,11 @@ def _flatten_violations(limit_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]
     return out
 
 
+def _varies(values: List[Any]) -> bool:
+    """Değer listesi gerçekten değişiyor mu (None güvenli)?"""
+    return any(v != values[0] for v in values[1:]) if values else False
+
+
 def _control_chart_ui_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     """Motor control_chart spec'ini UI düz spec'ine çevirir (çökmez)."""
 
@@ -95,6 +105,15 @@ def _control_chart_ui_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
         "sigma": sigma,
         "violations": _flatten_violations(limit_rows),
     }
+    # Değişken alt grup boyutlu kartlar (P/U; değişken n'de NP/X̄): her noktanın
+    # kendi kontrol limiti vardır. Sabit ucl/lcl skalerleri sözleşmede korunur;
+    # nokta bazlı limitler EK alan olarak taşınır (sözleşmeye ekleme, kırma değil).
+    ucl_series = [r.get("ucl") for r in limit_rows]
+    lcl_series = [r.get("lcl") for r in limit_rows]
+    if _varies(ucl_series) or _varies(lcl_series):
+        ui["ucl_series"] = ucl_series
+        ui["lcl_series"] = lcl_series
+        ui["cl_series"] = [r.get("cl") for r in limit_rows]
     for extra in ("spec_limits", "zones"):
         if spec.get(extra) is not None:
             ui[extra] = spec[extra]
