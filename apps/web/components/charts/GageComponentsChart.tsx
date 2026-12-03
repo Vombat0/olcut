@@ -2,30 +2,34 @@
 
 import { formatNumber } from '../../lib/format';
 
+export type GageComponentKind = 'grr' | 'part' | 'ev' | 'av' | 'total';
+
 export interface GageComponentsChartProps {
   spec: {
     components: Array<{
       name_tr: string;
       pct_sv: number;
-      kind: 'grr' | 'part' | 'ev' | 'av';
+      kind: GageComponentKind;
     }>;
   };
   height?: number;
   title?: string;
 }
 
-const KIND_COLORS: Record<'grr' | 'part' | 'ev' | 'av', string> = {
+const KIND_COLORS: Record<GageComponentKind, string> = {
   grr: '#dc2626',
   ev: '#f97316',
   av: '#fbbf24',
   part: '#059669',
+  total: '#6b7280',
 };
 
-const KIND_LABELS: Record<'grr' | 'part' | 'ev' | 'av', string> = {
+const KIND_LABELS: Record<GageComponentKind, string> = {
   grr: 'Gage R&R',
   part: 'Parça',
   ev: 'Tekerrür (EV)',
   av: 'Tekrarlanabilirlik (AV)',
+  total: 'Toplam',
 };
 
 export function GageComponentsChart({ spec, height = 360, title }: GageComponentsChartProps) {
@@ -130,6 +134,8 @@ export function GageComponentsChart({ spec, height = 360, title }: GageComponent
           const barY = y - barHeight / 2;
           const color = KIND_COLORS[component.kind];
           const barWidth = xScale(component.pct_sv) - padding.left;
+          // 'total' bileşeni %100 referans çubuğu — baskın olmaması için opaklık düşürülür
+          const fillOpacity = component.kind === 'total' ? 0.45 : 0.85;
 
           return (
             <g key={index}>
@@ -142,7 +148,7 @@ export function GageComponentsChart({ spec, height = 360, title }: GageComponent
                 className="stroke-white"
                 strokeWidth="1"
                 fill={color}
-                fillOpacity={0.85}
+                fillOpacity={fillOpacity}
               >
                 <title>
                   {KIND_LABELS[component.kind]} - {component.name_tr}: %SV = {formatNumber(component.pct_sv, 1)}%

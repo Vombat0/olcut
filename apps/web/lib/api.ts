@@ -163,7 +163,7 @@ export interface GageComponentsSpec {
   components: Array<{
     name_tr: string;
     pct_sv: number;
-    kind: 'grr' | 'part' | 'ev' | 'av';
+    kind: 'grr' | 'part' | 'ev' | 'av' | 'total';
   }>;
 }
 
