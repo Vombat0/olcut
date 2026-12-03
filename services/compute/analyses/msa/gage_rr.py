@@ -732,6 +732,81 @@ def _build_graphs(
 
 
 # --------------------------------------------------------------------------- #
+# Karar Kutusu (Decision Box) — AIAG Kriterleri
+# --------------------------------------------------------------------------- #
+
+# AIAG Gage R&R karar metinleri (telifsiz, kendi cümlen)
+_DECISION_TEXTS_GAGE = {
+    "pass": {
+        "decision_tr": "Ölçüm sistemi kabul edilebilir",
+        "icon": "🟢",
+        "color": "green",
+        "actions": [
+            "Ölçüm sistemi üretim kullanımı için uygun.",
+            "Periyodik doğrulama ile durumu izleyin.",
+        ],
+    },
+    "warn": {
+        "decision_tr": "Ölçüm sistemi koşulları zorluyor",
+        "icon": "🟡",
+        "color": "amber",
+        "actions": [
+            "Maliyet / fonksiyon analizi yaparak iyileştirme kararı verin.",
+            "Kritik karakteristiklerde dikkatli olun; operatör eğitimi veya cihaz kalibrasiyonu faydalı olabilir.",
+        ],
+    },
+    "fail": {
+        "decision_tr": "Ölçüm sistemi kabul edilemez",
+        "icon": "🔴",
+        "color": "red",
+        "actions": [
+            "Ölçüm yöntemini / cihazı / prosedürü iyileştirin.",
+            "Çözünürlük artırın, operatör eğitimi verin, veya daha hassas cihaz kullanın.",
+        ],
+    },
+}
+
+
+def _build_decision(
+    pct_sv: float,
+    pct_sv_tolerance: Optional[float],
+    ndc: float,
+    tolerance: Optional[float],
+) -> Dict[str, Any]:
+    """AIAG kriterlerine göre karar kutusu üretir.
+
+    Tolerans verildiyse %SV-tolerans baskın karar verir.
+    ndc < 5 ise recommended_actions'a ek öneri eklenir.
+    """
+    # Hangi %SV karar için kullanılır?
+    decision_pct = pct_sv_tolerance if (tolerance is not None and pct_sv_tolerance is not None) else pct_sv
+    pct_label = "%SV (tolerans)" if (tolerance is not None and pct_sv_tolerance is not None) else "%SV (toplam gözlem)"
+
+    # AIAG eşikleri
+    if decision_pct < 10.0:
+        decision_key = "pass"
+    elif decision_pct <= 30.0:
+        decision_key = "warn"
+    else:
+        decision_key = "fail"
+
+    base = _DECISION_TEXTS_GAGE[decision_key]
+    actions = list(base["actions"])
+
+    # ndc uyarısı
+    if ndc < 5.0:
+        actions.append(f"Ayrımlanabilir kategori düşük (ndc={ndc:.1f}) — parça aralığını genişletin veya tekrar sayısını artırın.")
+
+    return {
+        "decision": decision_key,
+        "decision_tr": f"{base['decision_tr']} — {pct_label} %{decision_pct:.1f} ile {decision_key}.",
+        "icon": base["icon"],
+        "color": base["color"],
+        "recommended_actions": actions,
+    }
+
+
+# --------------------------------------------------------------------------- #
 # Narrative (Türkçe Yorum)
 # --------------------------------------------------------------------------- #
 
@@ -763,23 +838,21 @@ def _build_narrative(
 
     # Varyans bileşenleri
     paras.append(
-        f"Ölçüm sistemi varyansı (GRR² = {grr:.4f}²) toplam varyansın "
-        f"%{pct_sv:.1f}'ini oluşturuyor. "
-        f"Tekrarlanabilirlik (EV = {ev:.4f}) ve üretilebilirlik (AV = {av:.4f}) "
-        f"bileşenleri bu varyansın kaynağı."
+        f"Ölçüm sistemi varyansı (GRR = {grr:.4f}) toplam gözlem varyasyonunun "
+        f"%{pct_sv:.1f}'ini oluşturuyor (EV = {ev:.4f}, AV = {av:.4f}). "
+        f"Parçalar arası varyasyon (PV = {pv:.4f}) payı %{100.0 * pv / result_data['tv']:.1f}."
     )
 
-    # Parça varyansı karşılaştırması
-    if grr > pv:
-        paras.append(
-            "Ölçüm sistemi varyansı parça varyasından (PV = {:.4f}) büyük — "
-            "ölçüm hatası, parçalar arası farkları maskeliyor.".format(pv)
-        )
+    # AIAG karar cümlesi
+    decision_pct = pct_sv_tol if (tolerance is not None and pct_sv_tol is not None) else pct_sv
+    if decision_pct < 10.0:
+        decision_text = "Ölçüm sistemi kabul edilebilir — Gage R&R varyasyonu düşük."
+    elif decision_pct <= 30.0:
+        decision_text = "Ölçüm sistemi koşulları zorluyor — maliyet/fonksiyon gözden geçirilebilir."
     else:
-        paras.append(
-            "Parça varyansı (PV = {:.4f}) ölçüm sistemi varyasından büyük — "
-            "sistem parçaları ayırt etmeye yeterli hassasiyetde.".format(pv)
-        )
+        decision_text = "Ölçüm sistemi kabul edilemez — ölçüm yöntemini iyileştirin."
+
+    paras.append(f"AIAG kriterine göre: {decision_text}")
 
     # ndc yorumu
     if ndc >= 5:
@@ -1048,6 +1121,14 @@ def gage_rr(
     # Narrative
     narrative = _build_narrative(result_data, method, tolerance, process_variation)
 
+    # Decision
+    decision = _build_decision(
+        result_data["pct_sv"],
+        result_data.get("pct_sv_tolerance"),
+        result_data["ndc"],
+        tolerance,
+    )
+
     # Finalize (attach_checks + report_card + assumptions table)
     result = {
         "scalars": scalars,
@@ -1063,6 +1144,7 @@ def gage_rr(
     result["checks"] = checks_to_dicts(checks)
     result["report_card"] = report_card_to_dict(build_report_card(checks))
     result["narrative"] = narrative
+    result["decision"] = decision
 
     # Assumptions table
     from ..basic._common import CHECK_NAMES_TR, col as _col, table as _table

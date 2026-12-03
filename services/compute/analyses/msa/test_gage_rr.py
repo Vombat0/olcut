@@ -109,10 +109,13 @@ def _rows(res: Dict, tid: str) -> List[Dict]:
 
 def _assert_envelope(res: Dict) -> None:
     """Ortak çıktı zarfı + JSON güvenliği."""
-    for key in ("scalars", "tables", "graphs", "checks", "report_card", "warnings", "narrative"):
+    for key in ("scalars", "tables", "graphs", "checks", "report_card", "warnings", "narrative", "decision"):
         assert key in res, f"Missing key: {key}"
     assert res["checks"], "checks boş"
     assert res["report_card"].get("status") in {"ok", "caution", "risk", "na"}
+    assert res["decision"] is not None, "decision eksik"
+    assert set(res["decision"].keys()) >= {"decision", "decision_tr", "icon", "color", "recommended_actions"}
+    assert res["decision"]["decision"] in {"pass", "warn", "fail"}
     json.dumps(res, allow_nan=False, ensure_ascii=False)
 
 
@@ -542,6 +545,125 @@ class TestEndToEndSample:
             assert "gage_operator_r" in gtypes
         except ImportError:
             pass  # browser_api mevcut değilse atla
+
+
+# --------------------------------------------------------------------- #
+# 7. Decision ve Narrative Testleri
+# --------------------------------------------------------------------- #
+
+class TestDecisionAndNarrative:
+    """decision objesi ve narrative paragrafları."""
+
+    def test_decision_pass_low_grr(self):
+        """Düşük GRR (%5) -> decision 'pass'."""
+        rng = np.random.default_rng(999)
+        parts, ops, vals = [], [], []
+        for i in range(10):
+            for j in range(3):
+                for k in range(3):
+                    parts.append(f"P{i}")
+                    ops.append(f"O{j}")
+                    vals.append(10.0 + i * 0.5 + rng.normal(0, 0.01))
+
+        ds = _make_dataset({"part": parts, "operator": ops, "value": vals})
+        res = gage_rr(ds, "part", "operator", "value", method="anova")
+
+        dec = res["decision"]
+        assert dec["decision"] == "pass"
+        assert "kabul edilebilir" in dec["decision_tr"]
+        assert dec["icon"] == "🟢"
+        assert dec["color"] == "green"
+        assert isinstance(dec["recommended_actions"], list) and len(dec["recommended_actions"]) >= 1
+
+    def test_decision_fail_high_grr(self):
+        """Yüksek GRR (%40+) -> decision 'fail'."""
+        rng = np.random.default_rng(888)
+        parts, ops, vals = [], [], []
+        for i in range(5):
+            for j in range(3):
+                for k in range(3):
+                    parts.append(f"P{i}")
+                    ops.append(f"O{j}")
+                    vals.append(10.0 + rng.normal(0, 0.05) + rng.normal(0, 0.5))
+
+        ds = _make_dataset({"part": parts, "operator": ops, "value": vals})
+        res = gage_rr(ds, "part", "operator", "value", method="anova")
+
+        dec = res["decision"]
+        assert dec["decision"] == "fail"
+        assert "kabul edilemez" in dec["decision_tr"]
+        assert dec["icon"] == "🔴"
+        assert dec["color"] == "red"
+
+    def test_decision_tolerance_precedence(self):
+        """Tolerance verildiğinde %SV-tolerans baskın karar verir."""
+        rng = np.random.default_rng(111)
+        parts, ops, vals = [], [], []
+        for i in range(10):
+            for j in range(3):
+                for k in range(3):
+                    parts.append(f"P{i}")
+                    ops.append(f"O{j}")
+                    # Parça varyansı yüksek, ölçüm hatası düşük -> %SV-toplam düşük
+                    vals.append(10.0 + i * 0.5 + rng.normal(0, 0.02))
+
+        ds = _make_dataset({"part": parts, "operator": ops, "value": vals})
+        # Tolerans dar: 6*GRR/tol > 30 olacak şekilde
+        tol = 0.2  # dar tolerans
+        res = gage_rr(ds, "part", "operator", "value", method="anova", tolerance=tol)
+
+        dec = res["decision"]
+        # Tolerans verildiği için decision_tr içinde tolerans etiketi olmalı
+        assert "(tolerans)" in dec["decision_tr"] or "%SV (tolerans)" in dec["decision_tr"]
+
+    def test_narrative_paragraphs_exist_and_contain_percent(self):
+        """Narrative paragraf sayısı >= 1 ve % işareti içeriyor."""
+        ds = _make_dataset(RANDOM_BALANCED)
+        res = gage_rr(ds, "part", "operator", "value", method="anova")
+
+        narrative = res["narrative"]
+        paras = narrative.get("paragraphs_tr", [])
+        assert len(paras) >= 1, "narrative paragrafları boş"
+        # En az bir paragraf % işareti içermeli (yüzdelik ifade)
+        assert any("%" in p for p in paras), "Hiçbir paragraf % işareti içermiyor"
+
+    def test_narrative_contains_aiag_decision_text(self):
+        """Narrative AIAG karar cümlesini içeriyor."""
+        # Düşük GRR -> pass cümlesi
+        rng = np.random.default_rng(999)
+        parts, ops, vals = [], [], []
+        for i in range(10):
+            for j in range(3):
+                for k in range(3):
+                    parts.append(f"P{i}")
+                    ops.append(f"O{j}")
+                    vals.append(10.0 + i * 0.5 + rng.normal(0, 0.01))
+
+        ds = _make_dataset({"part": parts, "operator": ops, "value": vals})
+        res = gage_rr(ds, "part", "operator", "value", method="anova")
+
+        narrative = res["narrative"]
+        paras = narrative.get("paragraphs_tr", [])
+        text = " ".join(paras)
+        assert "kabul edilebilir" in text or "düşük" in text
+
+        # Yüksek GRR -> fail cümlesi
+        rng = np.random.default_rng(888)
+        parts, ops, vals = [], [], []
+        for i in range(5):
+            for j in range(3):
+                for k in range(3):
+                    parts.append(f"P{i}")
+                    ops.append(f"O{j}")
+                    vals.append(10.0 + rng.normal(0, 0.05) + rng.normal(0, 0.5))
+
+        ds = _make_dataset({"part": parts, "operator": ops, "value": vals})
+        res = gage_rr(ds, "part", "operator", "value", method="anova")
+
+        narrative = res["narrative"]
+        paras = narrative.get("paragraphs_tr", [])
+        text = " ".join(paras)
+        assert "kabul edilemez" in text or "iyileştirin" in text
 
 
 # --------------------------------------------------------------------- #
