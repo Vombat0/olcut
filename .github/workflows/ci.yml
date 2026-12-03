@@ -11,12 +11,8 @@ env:
   PYTHON_VERSION: '3.12'
 
 jobs:
-  build:
+  web:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        service: [web, compute]
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,7 +22,21 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-pruning: true
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies (root workspaces)
+        run: npm ci
+
+      - name: Build web
+        run: |
+          cd apps/web
+          npm run build
+
+  compute:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Setup Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@v5
@@ -34,36 +44,37 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
 
-      - name: Install web dependencies
-        if: matrix.service == 'web'
-        run: |
-          cd apps/web
-          npm ci
-          npm run build
-
       - name: Install compute dependencies
-        if: matrix.service == 'compute'
         run: |
           cd services/compute
           pip install -r requirements.txt
+          pip install pytest
+
+      - name: Run compute tests
+        run: |
+          cd services/compute
+          python -m pytest analyses/ rules/ data/ project/ api/ -q
+
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies (root workspaces)
+        run: npm ci
 
       - name: Run contract validation
         run: |
           cd packages/contracts
           node validate.js
-
-      - name: Run tests (web)
-        if: matrix.service == 'web'
-        run: |
-          cd apps/web
-          npm run build
-          npm test 2>/dev/null || echo "No tests configured"
-
-      - name: Run tests (compute)
-        if: matrix.service == 'compute'
-        run: |
-          cd services/compute
-          python -c "import main; print('Python module OK')"
 
   lint:
     runs-on: ubuntu-latest
