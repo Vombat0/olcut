@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
+import { UploadGuide } from './UploadGuide';
 
 interface DataSourcePanelProps {
   onFileSelected: (file: File) => void;
@@ -97,6 +98,7 @@ export function DataSourcePanel({
   }, []);
 
   return (
+    <>
     <section
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -137,10 +139,14 @@ export function DataSourcePanel({
             Dosya seç
           </button>
           <p className="mt-2 text-xs text-slate-400">
-            Maksimum 100 MB
+            Maksimum 25 MB
           </p>
         </>
       )}
     </section>
+
+    {/* Tek tık örnekler aynı handleFile doğrulamasından + onFileSelected akışından geçer. */}
+    <UploadGuide onSampleSelected={handleFile} disabled={state.isUploading} />
+    </>
   );
 }
