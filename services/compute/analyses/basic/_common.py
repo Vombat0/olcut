@@ -1,6 +1,6 @@
 """Ölçüt — temel istatistik analizleri: ortak yardımcılar.
 
-Bu modül ``basic/`` paketindeki dört analiz için ortak parçaları içerir:
+Bu modül ``basic/`` paketindeki beş analiz için ortak parçaları içerir:
 
 - Listwise NaN/Inf temizliği + ``n_raw`` / ``n_used`` / ``n_dropped`` raporu
 - CTRL-NORM kanonik eşikleri (02-normality.md §4):
@@ -63,6 +63,12 @@ CHECK_NAMES_TR: Dict[str, str] = {
     "CTRL-NORM-CONSISTENCY": "Testler arası tutarlılık",
     "CTRL-EQ-VAR": "Eşit varyans (Levene)",
     "CTRL-OUTLIER": "Aykırı değer (Grubbs)",
+    "reg_normallik": "Artık normalliği",
+    "reg_baguszluk": "Artık bağımsızlığı",
+    "reg_esit_varyans": "Eşit varyans",
+    "reg_model_anlami": "Model anlamlılığı",
+    "reg_coklu_baginti": "Çoklu bağlantı",
+    "reg_veri_hacmi": "Veri hacmi",
 }
 
 
