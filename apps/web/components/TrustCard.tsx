@@ -12,10 +12,12 @@ type TrustCounts = {
 };
 
 export interface TrustCardProps {
+  // Bazı motorlar (ör. Pareto) boş rapor kartı ({}) gönderir — alanlar
+  // sözleşmede opsiyonel; eksik/tanımsız değerler 'na' stiline düşer.
   reportCard: {
-    status: TrustStatus;
-    score: number;
-    summary_tr: string;
+    status?: TrustStatus;
+    score?: number;
+    summary_tr?: string;
     counts?: Record<string, number>;
   };
   decision?: {
@@ -80,10 +82,13 @@ export function TrustCard({
   reportCard,
   decision,
 }: TrustCardProps | CompatibleTrustCardProps) {
-  const status = STATUS_STYLES[reportCard.status];
-  const score = Number.isFinite(reportCard.score)
-    ? Math.min(100, Math.max(0, reportCard.score))
-    : 0;
+  // Savunma: eksik/tanımsız status (ör. 'green') 'na' stiline düşer.
+  // Merkezî koruma view sayfasındaki boş report_card kontrolüdür.
+  const status = STATUS_STYLES[reportCard.status ?? 'na'] ?? STATUS_STYLES.na;
+  const score =
+    typeof reportCard.score === 'number' && Number.isFinite(reportCard.score)
+      ? Math.min(100, Math.max(0, reportCard.score))
+      : 0;
   const counts = reportCard.counts ?? {};
   const decisionStyle =
     DECISION_STYLES[decision?.color?.toLowerCase() ?? ''] ??

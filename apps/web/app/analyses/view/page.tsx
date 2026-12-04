@@ -15,7 +15,7 @@ import { getAnalysis } from '@/lib/api';
 import { TrustCard } from '@/components/TrustCard';
 import { CheckList } from '@/components/CheckList';
 import { ChartRenderer } from '@/components/charts/ChartRenderer';
-import { formatNumber, formatPercent } from '@/lib/format';
+import { formatMetric, formatPercent } from '@/lib/format';
 import { LABEL_TR } from '@/lib/labels';
 
 export default function AnalysisViewPage() {
@@ -128,10 +128,14 @@ function AnalysisViewInner() {
         <span className="ml-2 text-slate-400">{shortRunId(result.run_id)}</span>
       </nav>
 
-      {/* Trust Card — en üstte */}
-      <section className="mb-8">
-        <TrustCard reportCard={result.report_card} decision={result.decision} />
-      </section>
+      {/* Trust Card — en üstte. Bazı motorlar (ör. Pareto) boş rapor kartı
+          gönderir; bu durumda bölüm tamamen render edilmez (merkezî koruma,
+          TrustCard kendi içinde de 'na' stiline düşerek savunur). */}
+      {result.report_card && Object.keys(result.report_card).length > 0 ? (
+        <section className="mb-8">
+          <TrustCard reportCard={result.report_card} decision={result.decision} />
+        </section>
+      ) : null}
 
       {/* İki sütun: grafikler sol, check list sağ */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 print:block">
@@ -175,7 +179,16 @@ function AnalysisViewInner() {
         <div className="lg:col-span-4 print:w-full">
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sticky top-6 print:static print:break-inside-avoid print:shadow-none">
             <h3 className="text-base font-semibold text-slate-900 mb-4">Kontrol Noktaları</h3>
-            <CheckList checks={result.checks} />
+            {result.checks && result.checks.length > 0 ? (
+              <CheckList checks={result.checks} />
+            ) : (
+              <div
+                className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm text-slate-500"
+                role="note"
+              >
+                Bu analiz için varsayım kontrolü bulunmuyor.
+              </div>
+            )}
           </section>
 
           {/* Skaler sonuç kartları (KPI) — en fazla 6, sıralı */}
@@ -249,12 +262,13 @@ function TableView({ table }: { table: Table }) {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'number') {
       if (!Number.isFinite(value)) return '—';
-      // type === 'number' veya format varsa formatNumber kullan
+      // Tam sayılar ondalıksız TR biçimi (30,0000 → 30); diğerleri kolon
+      // type/format'ına göre formatNumber davranışında kalır.
       if (meta.type === 'number' || meta.format) {
         const decimals = meta.format ? parseInt(meta.format.replace(/[^0-9]/g, ''), 10) : undefined;
-        return formatNumber(value, decimals);
+        return formatMetric(value, decimals);
       }
-      return formatNumber(value);
+      return formatMetric(value);
     }
     if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır';
     if (Array.isArray(value)) return `[${value.map((v) => formatCell(v, {})).join(', ')}]`;
@@ -319,8 +333,9 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
         const s = scalar as { value: number; label_tr?: string; format?: string };
         if (typeof s.value === 'number' && Number.isFinite(s.value)) {
           const label = s.label_tr ?? key;
-          // format varsa kullan, yoksa formatNumber default (4 anlamlı basamak)
-          const value = s.format ? formatNumber(s.value, parseInt(s.format.replace('%.', '').replace('.', '')) || 4) : formatNumber(s.value, 4);
+          // format varsa kullan, yoksa 4 basamak; tam sayılar ondalıksız
+          // (formatMetric: İNDEKS 1,0000 → 1, ALT GRUP SAYISI 30,0000 → 30).
+          const value = s.format ? formatMetric(s.value, parseInt(s.format.replace('%.', '').replace('.', '')) || 4) : formatMetric(s.value, 4);
           metrics.push({ label, value });
         }
       }
@@ -333,25 +348,25 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
     if (typeof spec.center === 'number') {
       metrics.push({
         label: `${graph.title_tr ?? graph.id} — Merkez`,
-        value: formatNumber(spec.center),
+        value: formatMetric(spec.center),
       });
     }
     if (typeof spec.ucl === 'number') {
       metrics.push({
         label: `${graph.title_tr ?? graph.id} — UCL`,
-        value: formatNumber(spec.ucl),
+        value: formatMetric(spec.ucl),
       });
     }
     if (typeof spec.lcl === 'number') {
       metrics.push({
         label: `${graph.title_tr ?? graph.id} — LCL`,
-        value: formatNumber(spec.lcl),
+        value: formatMetric(spec.lcl),
       });
     }
     if (typeof spec.sigma === 'number') {
       metrics.push({
         label: `${graph.title_tr ?? graph.id} — σ`,
-        value: formatNumber(spec.sigma),
+        value: formatMetric(spec.sigma),
       });
     }
     if (spec.spec_limits && typeof spec.spec_limits === 'object') {
@@ -360,13 +375,13 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
       if (!seenSpecLimits.has(specKey)) {
         seenSpecLimits.add(specKey);
         if (typeof sl.usl === 'number') {
-          metrics.push({ label: 'USL', value: formatNumber(sl.usl) });
+          metrics.push({ label: 'USL', value: formatMetric(sl.usl) });
         }
         if (typeof sl.lsl === 'number') {
-          metrics.push({ label: 'LSL', value: formatNumber(sl.lsl) });
+          metrics.push({ label: 'LSL', value: formatMetric(sl.lsl) });
         }
         if (typeof sl.target === 'number') {
-          metrics.push({ label: 'Hedef', value: formatNumber(sl.target) });
+          metrics.push({ label: 'Hedef', value: formatMetric(sl.target) });
         }
       }
     }
@@ -385,7 +400,7 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
     if (typeof ev.stat === 'number') {
       metrics.push({
         label: `${label} — istatistik`,
-        value: formatNumber(ev.stat),
+        value: formatMetric(ev.stat),
       });
     }
   }

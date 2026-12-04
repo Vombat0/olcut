@@ -40,6 +40,30 @@ export function formatNumber(
   return getNumberFormatter(fractionDigits).format(value);
 }
 
+// Tam sayı metrik değerleri ondalıksız biçimler (30,0000 → 30; 1,0000 → 1).
+const metricIntegerFormatter = new Intl.NumberFormat('tr-TR', {
+  maximumFractionDigits: 0,
+});
+
+/**
+ * Tablo hücreleri ve KPI kartları için sayı biçimi: tam sayı ise ondalıksız
+ * TR biçimi, değilse formatNumber'ın mevcut davranışı (decimals opsiyonel).
+ */
+export function formatMetric(
+  value: number | null | undefined,
+  decimals?: number,
+): string {
+  if (
+    value !== null &&
+    value !== undefined &&
+    Number.isFinite(value) &&
+    Number.isInteger(value)
+  ) {
+    return metricIntegerFormatter.format(value);
+  }
+  return formatNumber(value, decimals);
+}
+
 export function formatP(p: number | null | undefined): string {
   if (p === null || p === undefined || !Number.isFinite(p)) return '—';
   if (p < 0.001) return 'p < 0,001';

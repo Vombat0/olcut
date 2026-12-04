@@ -45,8 +45,11 @@ export function ParetoChart({ spec, height = 380, title }: ParetoChartProps) {
 
   if (categories.length === 0) {
     return (
-      <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-        Pareto grafiği için kategori gerekli
+      <div
+        className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-6 text-sm text-gray-500"
+        role="note"
+      >
+        Bu analiz için Pareto kategorisi bulunmuyor.
       </div>
     );
   }
@@ -80,7 +83,13 @@ export function ParetoChart({ spec, height = 380, title }: ParetoChartProps) {
   let runningTotal = 0;
   const cumulativePoints = categories.map((category, index) => {
     runningTotal += category.count;
-    const cumulativePct = total > 0 ? (runningTotal / total) * 100 : category.cumulative_pct;
+    // total=0'da motor değerine düşülür; NaN/null gelirse 0'a sabitlenir.
+    const cumulativePct =
+      total > 0
+        ? (runningTotal / total) * 100
+        : Number.isFinite(category.cumulative_pct)
+          ? category.cumulative_pct
+          : 0;
     return {
       x: countScale.x(index),
       y: percentScale.y(cumulativePct),

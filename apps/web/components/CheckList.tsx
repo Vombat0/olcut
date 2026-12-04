@@ -29,7 +29,8 @@ export interface CheckListItem {
 }
 
 export interface CheckListProps {
-  checks: CheckListItem[];
+  // API dizi sözleşmesi sağlam; buna rağmen undefined'a karşı bileşen savunması var.
+  checks?: CheckListItem[];
 }
 
 type NormalizedStatus = 'pass' | 'warn' | 'fail' | 'na';
@@ -76,7 +77,7 @@ function formatEvidenceValue(value: unknown): string {
   return String(value);
 }
 
-export function CheckList({ checks }: CheckListProps) {
+export function CheckList({ checks = [] }: CheckListProps) {
   const sortedChecks = [...checks].sort(
     (left, right) =>
       STATUS_ORDER[normalizeStatus(left.status)] -
@@ -94,7 +95,12 @@ export function CheckList({ checks }: CheckListProps) {
       </header>
 
       {sortedChecks.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-gray-500">Kontrol bulunamadı.</p>
+        <div
+          className="mx-5 mb-5 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-sm text-gray-500"
+          role="note"
+        >
+          Bu analiz için varsayım kontrolü bulunmuyor.
+        </div>
       ) : (
         <ul className="divide-y divide-gray-100">
           {sortedChecks.map((check, index) => {
