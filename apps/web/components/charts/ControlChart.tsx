@@ -28,6 +28,11 @@ export interface ControlChartProps {
     ucl: number;
     lcl: number;
     sigma?: number;
+    // Değişken alt grup boyutlu kartlar (P/U; değişken n'de NP): nokta bazlı
+    // limitler — series/x_labels ile aynı uzunlukta, null içerebilir.
+    cl_series?: Array<number | null>;
+    ucl_series?: Array<number | null>;
+    lcl_series?: Array<number | null>;
     spec_limits?: { usl?: number; lsl?: number; target?: number };
     violations?: Array<{ index: number; rule: number; label_tr: string }>;
     zones?: {
@@ -72,11 +77,25 @@ export function ControlChart({
   const plotBottom = height - padding.bottom;
   const plotRight = width - padding.right;
 
+  // Değişken limit modu: seri varsa skaler çizgiler yerine basamaklı (step-after)
+  // limit çizgileri çizilir — skalerler çakışma yaratmasın diye gizlenir.
+  const hasClSeries = Array.isArray(spec.cl_series);
+  const hasUclSeries = Array.isArray(spec.ucl_series);
+  const hasLclSeries = Array.isArray(spec.lcl_series);
+  const hasVariableLimits = hasClSeries || hasUclSeries || hasLclSeries;
+
+  const seriesLimitValues = [
+    ...(spec.ucl_series ?? []),
+    ...(spec.lcl_series ?? []),
+    ...(spec.cl_series ?? []),
+  ].filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+
   const candidateValues = [
     ...points.map((point) => point.value),
     spec.center,
     spec.ucl,
     spec.lcl,
+    ...seriesLimitValues,
     spec.spec_limits?.usl,
     spec.spec_limits?.lsl,
     spec.spec_limits?.target,
@@ -112,6 +131,36 @@ export function ControlChart({
   const dataPath = pathFromPoints(dataPoints);
   const areaPath = areaPathFromPoints(dataPoints, plotBottom);
 
+  // Basamaklı (step-after) limit yolu: i noktasının limiti [xᵢ, xᵢ₊₁] aralığında
+  // geçerlidir; değer değişince xᵢ'de dikey basamak inilir. null/sonsuza yakın
+  // değerlerde çizgi kesilir, yeni alt yol başlar.
+  const stepAfterPath = (values: Array<number | null> | undefined): string => {
+    if (!values) return '';
+    let path = '';
+    let prevY: number | null = null;
+    for (let i = 0; i < points.length; i++) {
+      const value = values[points[i].index];
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        prevY = null;
+        continue;
+      }
+      const x = scale.x(points[i].position);
+      const xEnd = i === points.length - 1 ? plotRight : scale.x(points[i + 1].position);
+      const y = scale.y(value);
+      if (prevY === null) {
+        path += ` M${x},${y}`;
+      } else if (prevY !== y) {
+        path += ` L${x},${prevY} L${x},${y}`;
+      }
+      path += ` L${xEnd},${y}`;
+      prevY = y;
+    }
+    return path.trim();
+  };
+  const clSeriesPath = stepAfterPath(spec.cl_series);
+  const uclSeriesPath = stepAfterPath(spec.ucl_series);
+  const lclSeriesPath = stepAfterPath(spec.lcl_series);
+
   const labelStep = Math.max(1, Math.ceil(points.length / 10));
   const violationsByIndex = new Map<
     number,
@@ -127,16 +176,27 @@ export function ControlChart({
     title ?? 'Kontrol kartı',
     `${points.length} ölçüm`,
     `merkez ${formatNumber(spec.center)}`,
-    `üst kontrol sınırı ${formatNumber(spec.ucl)}`,
-    `alt kontrol sınırı ${formatNumber(spec.lcl)}`,
+    hasVariableLimits
+      ? `değişken kontrol limitleri (üst ort. ${formatNumber(spec.ucl)}, alt ort. ${formatNumber(spec.lcl)})`
+      : `üst kontrol sınırı ${formatNumber(spec.ucl)}, alt kontrol sınırı ${formatNumber(spec.lcl)}`,
     `${spec.violations?.length ?? 0} ihlal`,
   ].join(', ');
 
   // Legend items
   const legendItems: LegendItem[] = [
     { label: 'Veri', color: CHART_COLORS.series, type: 'line' },
-    { label: 'Merkez', color: CHART_COLORS.center, type: 'dash', dashArray: '4 4' },
-    { label: 'UCL/LCL', color: CHART_COLORS.ucl, type: 'dash', dashArray: '6 4' },
+    {
+      label: hasClSeries ? 'Değişken CL' : 'Merkez',
+      color: CHART_COLORS.center,
+      type: 'dash',
+      dashArray: '4 4',
+    },
+    {
+      label: hasUclSeries || hasLclSeries ? 'Değişken UCL/LCL' : 'UCL/LCL',
+      color: CHART_COLORS.ucl,
+      type: 'dash',
+      dashArray: '6 4',
+    },
     { label: 'USL/LSL', color: CHART_COLORS.usl, type: 'dash', dashArray: '7 4' },
     { label: 'Hedef', color: CHART_COLORS.target, type: 'dash', dashArray: '2 4' },
     { label: 'İhlal', color: CHART_COLORS.violation, type: 'dot' },
@@ -219,8 +279,11 @@ export function ControlChart({
         {/* X baseline */}
         {renderXBaseline({ padding, width, plotBottom })}
 
-        {/* Zone bands (3σ regions) */}
-        {spec.zones && spec.sigma !== undefined && Number.isFinite(spec.sigma) ? (
+        {/* Zone bands (3σ regions) — değişken limit modunda atlanır (σ sabit değil) */}
+        {!hasVariableLimits &&
+        spec.zones &&
+        spec.sigma !== undefined &&
+        Number.isFinite(spec.sigma) ? (
           <g aria-hidden="true">
             {/* Zone C: 2σ to 3σ (outer) - both sides */}
             {[
@@ -249,36 +312,66 @@ export function ControlChart({
           </g>
         ) : null}
 
-        {/* Center line */}
-        <line
-          x1={padding.left}
-          y1={scale.y(spec.center)}
-          x2={plotRight}
-          y2={scale.y(spec.center)}
-          stroke={CHART_COLORS.center}
-          strokeWidth={1.5}
-          strokeDasharray="4 4"
-        />
+        {/* Center line — cl_series varsa basamaklı seri, skaler çizilmez */}
+        {hasClSeries ? (
+          <path
+            d={clSeriesPath}
+            fill="none"
+            stroke={CHART_COLORS.center}
+            strokeWidth={1}
+            strokeDasharray="4 4"
+          />
+        ) : (
+          <line
+            x1={padding.left}
+            y1={scale.y(spec.center)}
+            x2={plotRight}
+            y2={scale.y(spec.center)}
+            stroke={CHART_COLORS.center}
+            strokeWidth={1.5}
+            strokeDasharray="4 4"
+          />
+        )}
 
-        {/* UCL / LCL */}
-        <line
-          x1={padding.left}
-          y1={scale.y(spec.ucl)}
-          x2={plotRight}
-          y2={scale.y(spec.ucl)}
-          stroke={CHART_COLORS.ucl}
-          strokeWidth={1.5}
-          strokeDasharray="6 4"
-        />
-        <line
-          x1={padding.left}
-          y1={scale.y(spec.lcl)}
-          x2={plotRight}
-          y2={scale.y(spec.lcl)}
-          stroke={CHART_COLORS.lcl}
-          strokeWidth={1.5}
-          strokeDasharray="6 4"
-        />
+        {/* UCL / LCL — seri modunda nokta bazlı basamaklı limitler */}
+        {hasUclSeries ? (
+          <path
+            d={uclSeriesPath}
+            fill="none"
+            stroke={CHART_COLORS.ucl}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+          />
+        ) : (
+          <line
+            x1={padding.left}
+            y1={scale.y(spec.ucl)}
+            x2={plotRight}
+            y2={scale.y(spec.ucl)}
+            stroke={CHART_COLORS.ucl}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+          />
+        )}
+        {hasLclSeries ? (
+          <path
+            d={lclSeriesPath}
+            fill="none"
+            stroke={CHART_COLORS.lcl}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+          />
+        ) : (
+          <line
+            x1={padding.left}
+            y1={scale.y(spec.lcl)}
+            x2={plotRight}
+            y2={scale.y(spec.lcl)}
+            stroke={CHART_COLORS.lcl}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+          />
+        )}
 
         {/* Spec limits with badges */}
         {spec.spec_limits?.usl !== undefined && Number.isFinite(spec.spec_limits.usl) ? (

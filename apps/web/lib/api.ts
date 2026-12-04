@@ -75,6 +75,14 @@ export interface AnalysisRequest {
     rules?: string;
     stage_column?: string;
     alpha?: number;
+    // Nitel kontrol kartları (P/NP/C/U) ve Pareto — motor katalog sözleşmesi
+    defectives_column?: string;
+    sample_sizes_column?: string;
+    defects_column?: string;
+    category_column?: string;
+    value_field?: 'count' | 'cost';
+    pareto_threshold?: number;
+    combine_others_threshold?: number;
     [key: string]: any;
   };
 }
@@ -91,6 +99,11 @@ export interface SpecLimits {
   target?: number;
 }
 
+// Değişken alt grup boyutlu kartlarda (P/U; değişken n'de NP/X̄) her noktanın
+// kendi kontrol limiti vardır — motor bu dizileri EK alan olarak taşır.
+// JSON üzerinden null gelebilir (motor NaN/inf → null çevirir).
+export type LimitSeries = Array<number | null>;
+
 export interface ControlChartSpec {
   series: number[];
   x_labels: string[];
@@ -98,6 +111,9 @@ export interface ControlChartSpec {
   ucl: number;
   lcl: number;
   sigma: number;
+  cl_series?: LimitSeries;
+  ucl_series?: LimitSeries;
+  lcl_series?: LimitSeries;
   spec_limits?: SpecLimits;
   violations?: Violation[];
   zones?: { [key: string]: number };
@@ -115,14 +131,23 @@ export interface HistogramSpec {
   normal_curve?: { x: number; y: number }[];
 }
 
-export interface ParetoCategory {
-  name: string;
+// Pareto — motor sözleşmesi (analyses/spc/pareto.py): bars azalan sırada,
+// cumulative_line aynı uzunlukta, threshold_line vital few eşiği (%).
+export interface ParetoBar {
+  category: string;
   count: number;
-  cumulative_pct: number;
+  percent?: number;
+}
+
+export interface ParetoCumulativePoint {
+  category: string;
+  cum_percent: number;
 }
 
 export interface ParetoSpec {
-  categories: ParetoCategory[];
+  bars: ParetoBar[];
+  cumulative_line?: ParetoCumulativePoint[];
+  threshold_line?: number;
 }
 
 export interface FitLine {
@@ -149,12 +174,17 @@ export interface GraphSpec {
   ucl?: number;
   lcl?: number;
   sigma?: number;
+  cl_series?: LimitSeries;
+  ucl_series?: LimitSeries;
+  lcl_series?: LimitSeries;
   spec_limits?: SpecLimits;
   violations?: Violation[];
   zones?: { [key: string]: number };
   bins?: HistogramBin[];
   normal_curve?: { x: number; y: number }[];
-  categories?: ParetoCategory[];
+  bars?: ParetoBar[];
+  cumulative_line?: ParetoCumulativePoint[];
+  threshold_line?: number;
   points?: ScatterPoint[];
   fit_line?: FitLine;
 }

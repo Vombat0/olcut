@@ -32,6 +32,14 @@ interface AnalysisFormState {
   target: string;
   method: string;
   tolerance: string;
+  // Nitel kontrol kartları (P/NP/C/U) ve Pareto
+  defectivesColumn: string | null;
+  sampleSizesColumn: string | null;
+  defectsColumn: string | null;
+  categoryColumn: string | null;
+  valueField: 'count' | 'cost';
+  paretoThreshold: string;
+  combineOthersThreshold: string;
 }
 
 function requiredParams(analysis: AnalysisCatalogItem): string[] {
@@ -53,7 +61,11 @@ function isCategoricalOrBooleanColumn(
 }
 
 function needsSubgroupSize(analysisId: string): boolean {
-  return analysisId === 'xbar_r_chart' || analysisId === 'quality_dashboard';
+  return (
+    analysisId === 'xbar_r_chart' ||
+    analysisId === 'xbar_s_chart' ||
+    analysisId === 'quality_dashboard'
+  );
 }
 
 function needsSpecLimits(analysisId: string): boolean {
@@ -97,6 +109,13 @@ export function AnalysisForm({
     target: '',
     method: 'anova',
     tolerance: '',
+    defectivesColumn: null,
+    sampleSizesColumn: null,
+    defectsColumn: null,
+    categoryColumn: null,
+    valueField: 'count',
+    paretoThreshold: '',
+    combineOthersThreshold: '',
   });
 
   // Değer kolonu: veri setindeki sayısal kolonlardan gelir.
@@ -135,6 +154,18 @@ export function AnalysisForm({
 
   const requiresGroupColumn =
     selectedAnalysisItem?.requires?.includes('group_column') ?? false;
+  // Motor kataloğundaki requires listesi form alanlarını belirler
+  const requiresValueColumn =
+    selectedAnalysisItem?.requires?.includes('value_column') ?? false;
+  const requiresDefectivesColumn =
+    selectedAnalysisItem?.requires?.includes('defectives_column') ?? false;
+  const requiresSampleSizesColumn =
+    selectedAnalysisItem?.requires?.includes('sample_sizes_column') ?? false;
+  const requiresDefectsColumn =
+    selectedAnalysisItem?.requires?.includes('defects_column') ?? false;
+  const requiresCategoryColumn =
+    selectedAnalysisItem?.requires?.includes('category_column') ?? false;
+  const isParetoAnalysis = state.selectedAnalysisId === 'pareto';
 
   const isTwoSampleT = selectedAnalysisItem?.id === 'two_sample_t';
   const isOneWayANOVA = selectedAnalysisItem?.id === 'one_way_anova';
@@ -149,12 +180,35 @@ export function AnalysisForm({
   const showMethodSelect = needsMethodSelect(state.selectedAnalysisId ?? '');
   const showTolerance = needsTolerance(state.selectedAnalysisId ?? '');
 
+  // Zorunlu param → form durumu karşılığı (katalog requires listesi üzerinden)
+  const isParamSatisfied = (param: string): boolean => {
+    switch (param) {
+      case 'value_column':
+        return !!state.valueColumn;
+      case 'group_column':
+        return !!state.groupColumn;
+      case 'part_column':
+        return !!state.partColumn;
+      case 'operator_column':
+        return !!state.operatorColumn;
+      case 'defectives_column':
+        return !!state.defectivesColumn;
+      case 'sample_sizes_column':
+        return !!state.sampleSizesColumn;
+      case 'defects_column':
+        return !!state.defectsColumn;
+      case 'category_column':
+        return !!state.categoryColumn;
+      case 'subgroup_size':
+        return parseInt(state.subgroupSize, 10) > 0;
+      default:
+        return true;
+    }
+  };
+
   const canRun =
     !!state.selectedAnalysisId &&
-    !!state.valueColumn &&
-    (!requiresGroupColumn || !!state.groupColumn) &&
-    (!showSubgroupSize || parseInt(state.subgroupSize, 10) > 0) &&
-    (!showPartOperatorColumns || (!!state.partColumn && !!state.operatorColumn));
+    (selectedAnalysisItem?.requires ?? []).every(isParamSatisfied);
 
   const handleCategorySelect = useCallback(
     (categoryId: string) => {
@@ -179,6 +233,13 @@ export function AnalysisForm({
         operatorColumn: null,
         method: 'anova',
         tolerance: '',
+        defectivesColumn: null,
+        sampleSizesColumn: null,
+        defectsColumn: null,
+        categoryColumn: null,
+        valueField: 'count',
+        paretoThreshold: '',
+        combineOthersThreshold: '',
       }));
     },
     []
@@ -206,11 +267,13 @@ export function AnalysisForm({
   );
 
   const handleRun = useCallback(() => {
-    if (!state.selectedAnalysisId || !state.valueColumn) return;
+    if (!state.selectedAnalysisId) return;
 
-    const params: AnalysisRequest['params'] = {
-      value_column: state.valueColumn,
-    };
+    const params: AnalysisRequest['params'] = {};
+
+    if (requiresValueColumn) {
+      params.value_column = state.valueColumn ?? '';
+    }
 
     if (requiresGroupColumn) {
       params.group_column = state.groupColumn ?? '';
@@ -243,6 +306,30 @@ export function AnalysisForm({
       }
     }
 
+    // Nitel kontrol kartları (P/NP/C/U)
+    if (requiresDefectivesColumn) {
+      params.defectives_column = state.defectivesColumn ?? '';
+    }
+    if (requiresSampleSizesColumn) {
+      params.sample_sizes_column = state.sampleSizesColumn ?? '';
+    }
+    if (requiresDefectsColumn) {
+      params.defects_column = state.defectsColumn ?? '';
+    }
+
+    // Pareto — opsiyonel eşikler boşsa gönderilmez
+    if (requiresCategoryColumn) {
+      params.category_column = state.categoryColumn ?? '';
+      params.value_field = state.valueField;
+      if (state.paretoThreshold !== '') {
+        params.pareto_threshold = parseFloat(state.paretoThreshold) || undefined;
+      }
+      if (state.combineOthersThreshold !== '') {
+        params.combine_others_threshold =
+          parseFloat(state.combineOthersThreshold) || undefined;
+      }
+    }
+
     const req: AnalysisRequest = {
       dataset_id: datasetId,
       analysis_id: state.selectedAnalysisId,
@@ -253,6 +340,7 @@ export function AnalysisForm({
   }, [
     datasetId,
     state.selectedAnalysisId,
+    requiresValueColumn,
     state.valueColumn,
     requiresGroupColumn,
     state.groupColumn,
@@ -271,6 +359,17 @@ export function AnalysisForm({
     state.operatorColumn,
     state.method,
     state.tolerance,
+    requiresDefectivesColumn,
+    state.defectivesColumn,
+    requiresSampleSizesColumn,
+    state.sampleSizesColumn,
+    requiresDefectsColumn,
+    state.defectsColumn,
+    requiresCategoryColumn,
+    state.categoryColumn,
+    state.valueField,
+    state.paretoThreshold,
+    state.combineOthersThreshold,
     onRun,
   ]);
 
@@ -345,39 +444,259 @@ export function AnalysisForm({
           <p className="text-sm text-slate-500 italic">Bu kategori için analiz bulunamadı.</p>
         )}
 
-        {/* Değer kolonu */}
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">
-            Değer Kolonu
-          </label>
-          <select
-            value={state.valueColumn ?? ''}
-            onChange={(e) => handleValueColumnChange(e.target.value)}
-            disabled={!selectedAnalysis || isRunning}
-            className={`w-full px-3 py-2 rounded-lg border ${
-              !selectedAnalysis || isRunning
-                ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
-                : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
-            }`}
-            aria-label="değer kolunu seçin"
-          >
-            <option value="">Bir kolon seçin</option>
-            {numericColumns.map((col) => (
-              <option key={col.name} value={col.name}>
-                {col.name}
-              </option>
-            ))}
-          </select>
-          {!selectedAnalysis ? (
+        {/* Değer kolonu — value_column gerektiren analizlerde (P/NP/C/U hariç) */}
+        {requiresValueColumn || !selectedAnalysis ? (
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-2">
+              Değer Kolonu
+            </label>
+            <select
+              value={state.valueColumn ?? ''}
+              onChange={(e) => handleValueColumnChange(e.target.value)}
+              disabled={!selectedAnalysis || isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !selectedAnalysis || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="değer kolunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {numericColumns.map((col) => (
+                <option key={col.name} value={col.name}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
+            {!selectedAnalysis ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Önce bir analiz seçin.
+              </p>
+            ) : numericColumns.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Uygun sayısal kolon bulunamadı.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Hatalı Birim Sayısı (P/NP kartı) */}
+        {requiresDefectivesColumn ? (
+          <div>
+            <label htmlFor="defectives-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Hatalı Birim Sayısı
+            </label>
+            <select
+              id="defectives-column"
+              value={state.defectivesColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, defectivesColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.defectivesColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="hatalı birim sayısı kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {numericColumns.map((col) => (
+                <option key={col.name} value={col.name}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
             <p className="mt-1 text-xs text-slate-500">
-              Önce bir analiz seçin.
+              Alt grup başına hatalı birim sayısını içeren sayısal kolon (P/NP kartı)
             </p>
-          ) : numericColumns.length === 0 ? (
+          </div>
+        ) : null}
+
+        {/* Alt Grup Boyutu / Kontrol Edilen (P/NP/U kartı) */}
+        {requiresSampleSizesColumn ? (
+          <div>
+            <label htmlFor="sample-sizes-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Alt Grup Boyutu / Kontrol Edilen
+            </label>
+            <select
+              id="sample-sizes-column"
+              value={state.sampleSizesColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, sampleSizesColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.sampleSizesColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="alt grup boyutu kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {numericColumns.map((col) => (
+                <option key={col.name} value={col.name}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
             <p className="mt-1 text-xs text-slate-500">
-              Uygun sayısal kolon bulunamadı.
+              Her alt grupta kontrol edilen birim sayısı (örneklem boyutu, sayısal kolon)
             </p>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
+
+        {/* Hata / Kusur Sayısı (C/U kartı) */}
+        {requiresDefectsColumn ? (
+          <div>
+            <label htmlFor="defects-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Hata / Kusur Sayısı
+            </label>
+            <select
+              id="defects-column"
+              value={state.defectsColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, defectsColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.defectsColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="hata/kusur sayısı kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {numericColumns.map((col) => (
+                <option key={col.name} value={col.name}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Alt grup başına kusur/hata sayısını içeren sayısal kolon (C/U kartı)
+            </p>
+          </div>
+        ) : null}
+
+        {/* Kategori (Pareto) — part_column mekânizmasıyla aynı kategorik seçim */}
+        {requiresCategoryColumn ? (
+          <div>
+            <label htmlFor="category-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Kategori
+            </label>
+            <select
+              id="category-column"
+              value={state.categoryColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, categoryColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.categoryColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="kategori kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {categoricalColumns.length > 0 ? (
+                categoricalColumns.map((col) => (
+                  <option key={col.name} value={col.name}>
+                    {col.name}
+                  </option>
+                ))
+              ) : (
+                <option value="">Kolon bulunamadı</option>
+              )}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Kusur/hata türünü ayıran kategorik değişken (ör. hata tipi, makine)
+            </p>
+          </div>
+        ) : null}
+
+        {/* Değer Türü (Pareto) */}
+        {isParetoAnalysis ? (
+          <div>
+            <label htmlFor="value-field" className="block text-sm font-medium text-slate-700 mb-2">
+              Değer Türü
+            </label>
+            <select
+              id="value-field"
+              value={state.valueField}
+              onChange={(e) =>
+                setState((prev) => ({
+                  ...prev,
+                  valueField: e.target.value === 'cost' ? 'cost' : 'count',
+                }))
+              }
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                isRunning
+                  ? 'bg-slate-100 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="değer türünü seçin"
+            >
+              <option value="count">Frekans/Sayı</option>
+              <option value="cost">Maliyet</option>
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Pareto değeri frekans mı yoksa maliyet mi üzerinden hesaplanacak (varsayılan frekans)
+            </p>
+          </div>
+        ) : null}
+
+        {/* Pareto eşikleri — opsiyonel, boş bırakılırsa motor varsayılanı (80 / 5) */}
+        {isParetoAnalysis ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="pareto-threshold" className="block text-sm font-medium text-slate-700 mb-2">
+                Vital Few Eşiği (%)
+              </label>
+              <input
+                id="pareto-threshold"
+                type="number"
+                min="0"
+                max="100"
+                step="any"
+                value={state.paretoThreshold}
+                onChange={(e) => setState((prev) => ({ ...prev, paretoThreshold: e.target.value }))}
+                disabled={isRunning}
+                className={`w-full px-3 py-2 rounded-lg border text-slate-900 ${
+                  isRunning
+                    ? 'bg-slate-100 cursor-not-allowed border-slate-200'
+                    : 'bg-white border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+                }`}
+                placeholder="80"
+                aria-label="vital few eşiği yüzdesi"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Kümülatif yüzde eşiği — vital few kategorileri bu eşikte belirlenir.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="combine-others-threshold" className="block text-sm font-medium text-slate-700 mb-2">
+                Diğerlerinde Birleştirme Eşiği (%)
+              </label>
+              <input
+                id="combine-others-threshold"
+                type="number"
+                min="0"
+                max="100"
+                step="any"
+                value={state.combineOthersThreshold}
+                onChange={(e) =>
+                  setState((prev) => ({ ...prev, combineOthersThreshold: e.target.value }))
+                }
+                disabled={isRunning}
+                className={`w-full px-3 py-2 rounded-lg border text-slate-900 ${
+                  isRunning
+                    ? 'bg-slate-100 cursor-not-allowed border-slate-200'
+                    : 'bg-white border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+                }`}
+                placeholder="5"
+                aria-label="diğerlerinde birleştirme eşiği yüzdesi"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Bu yüzdenin altındaki kategoriler &quot;Diğer&quot; altında birleştirilir.
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {/* Grup Kolunu */}
         {requiresGroupColumn ? (
@@ -586,7 +905,13 @@ export function AnalysisForm({
               }`}
             />
             <p className="mt-1 text-xs text-slate-500">
-              Sadece {state.selectedAnalysisId === 'xbar_r_chart' ? 'X̄-R' : 'Kalite Panosu'} için.
+              Sadece{' '}
+              {state.selectedAnalysisId === 'xbar_r_chart'
+                ? 'X̄-R'
+                : state.selectedAnalysisId === 'xbar_s_chart'
+                ? 'X̄-S'
+                : 'Kalite Panosu'}{' '}
+              için.
             </p>
           </div>
         )}

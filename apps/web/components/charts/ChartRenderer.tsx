@@ -26,6 +26,14 @@ function isNumberArray(value: unknown): value is number[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'number');
 }
 
+// Değişken limit serileri: JSON üzerinden null gelebilir (motor NaN/inf → null).
+function isNullableNumberArray(value: unknown): value is Array<number | null> {
+  return (
+    Array.isArray(value) &&
+    value.every((item) => typeof item === 'number' || item === null)
+  );
+}
+
 function hasOnlyNumbers(value: unknown): boolean {
   return (
     isRecord(value) &&
@@ -47,6 +55,9 @@ function isControlChartSpec(value: unknown): value is ControlChartProps['spec'] 
     }
   }
   if (value.sigma !== undefined && typeof value.sigma !== 'number') return false;
+  if (value.cl_series !== undefined && !isNullableNumberArray(value.cl_series)) return false;
+  if (value.ucl_series !== undefined && !isNullableNumberArray(value.ucl_series)) return false;
+  if (value.lcl_series !== undefined && !isNullableNumberArray(value.lcl_series)) return false;
   if (value.spec_limits !== undefined && !hasOnlyNumbers(value.spec_limits)) return false;
   if (value.zones !== undefined && !hasOnlyNumbers(value.zones)) return false;
   if (value.violations !== undefined) {
@@ -95,15 +106,37 @@ function isHistogramSpec(value: unknown): value is HistogramProps['spec'] {
   return true;
 }
 
+// Pareto — motor sözleşmesi: bars[{category, count}], cumulative_line[{category,
+// cum_percent}] (opsiyonel), threshold_line (opsiyonel sayı).
 function isParetoSpec(value: unknown): value is ParetoChartProps['spec'] {
-  if (!isRecord(value) || !Array.isArray(value.categories)) return false;
-  return value.categories.every(
-    (item) =>
-      isRecord(item) &&
-      typeof item.name === 'string' &&
-      typeof item.count === 'number' &&
-      typeof item.cumulative_pct === 'number',
-  );
+  if (!isRecord(value) || !Array.isArray(value.bars)) return false;
+  if (
+    !value.bars.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.category === 'string' &&
+        typeof item.count === 'number',
+    )
+  ) {
+    return false;
+  }
+  if (value.cumulative_line !== undefined) {
+    if (
+      !Array.isArray(value.cumulative_line) ||
+      !value.cumulative_line.every(
+        (item) =>
+          isRecord(item) &&
+          typeof item.category === 'string' &&
+          typeof item.cum_percent === 'number',
+      )
+    ) {
+      return false;
+    }
+  }
+  if (value.threshold_line !== undefined && typeof value.threshold_line !== 'number') {
+    return false;
+  }
+  return true;
 }
 
 function isScatterSpec(value: unknown): value is ScatterPlotProps['spec'] {

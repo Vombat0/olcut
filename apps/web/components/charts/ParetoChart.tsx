@@ -18,15 +18,28 @@ import {
 } from '../../lib/chart-utils.tsx';
 
 export interface ParetoChartProps {
+  // Motor sözleşmesi (analyses/spc/pareto.py): bars azalan sırada;
+  // cumulative_line aynı uzunlukta kümülatif yüzde; threshold_line vital few eşiği.
   spec: {
-    categories: Array<{ name: string; count: number; cumulative_pct: number }>;
+    bars: Array<{ category: string; count: number; percent?: number }>;
+    cumulative_line?: Array<{ category: string; cum_percent: number }>;
+    threshold_line?: number;
   };
   height?: number;
   title?: string;
 }
 
 export function ParetoChart({ spec, height = 380, title }: ParetoChartProps) {
-  const categories = spec.categories
+  const threshold =
+    typeof spec.threshold_line === 'number' && Number.isFinite(spec.threshold_line)
+      ? spec.threshold_line
+      : 80;
+  const categories = spec.bars
+    .map((bar, index) => ({
+      name: bar.category,
+      count: bar.count,
+      cumulative_pct: spec.cumulative_line?.[index]?.cum_percent ?? 0,
+    }))
     .filter((category) => Number.isFinite(category.count) && category.count >= 0)
     .sort((left, right) => right.count - left.count);
 
@@ -89,7 +102,7 @@ export function ParetoChart({ spec, height = 380, title }: ParetoChartProps) {
   const legendItems: LegendItem[] = [
     { label: 'Sıklık', color: CHART_COLORS.seriesLight, type: 'bar' },
     { label: 'Kümülatif %', color: CHART_COLORS.cumulative, type: 'line' },
-    { label: '%80 Eşiği', color: CHART_COLORS.violation, type: 'dash', dashArray: '7 4' },
+    { label: `%${Math.round(threshold)} Eşiği`, color: CHART_COLORS.violation, type: 'dash', dashArray: '7 4' },
   ];
 
   const xTickPoints = categories.map((_, index) => ({
@@ -137,25 +150,25 @@ export function ParetoChart({ spec, height = 380, title }: ParetoChartProps) {
         {/* X baseline */}
         {renderXBaseline({ padding, width, plotBottom })}
 
-        {/* 80% threshold line */}
+        {/* Threshold line (vital few eşiği — motor parametresi) */}
         <line
           x1={padding.left}
-          y1={percentScale.y(80)}
+          y1={percentScale.y(threshold)}
           x2={plotRight}
-          y2={percentScale.y(80)}
+          y2={percentScale.y(threshold)}
           stroke={CHART_COLORS.violation}
           strokeWidth={1}
           strokeDasharray="7 4"
         />
         <text
           x={padding.left + 4}
-          y={percentScale.y(80) - 5}
+          y={percentScale.y(threshold) - 5}
           fill={CHART_COLORS.violation}
           fontSize={CHART_FONT.badge}
           fontWeight={500}
           fontFamily="system-ui, -apple-system, sans-serif"
         >
-          %80 eşiği
+          {`%${Math.round(threshold)} eşiği`}
         </text>
 
         {/* Bars with 1px gap and rounded corners */}

@@ -26,6 +26,7 @@ const LABEL_TR: Record<string, string> = {
   np_chart: 'np Kontrol Grafiği',
   c_chart: 'c Kontrol Grafiği',
   u_chart: 'u Kontrol Grafiği',
+  pareto: 'Pareto Analizi',
   capability_analysis: 'Süreç Yeterlilik Analizi',
   quality_dashboard: 'Kalite Panosu',
 };
