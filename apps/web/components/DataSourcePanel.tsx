@@ -139,7 +139,7 @@ export function DataSourcePanel({
             Dosya seç
           </button>
           <p className="mt-2 text-xs text-slate-400">
-            Maksimum 25 MB
+            Maksimum 100 MB
           </p>
         </>
       )}

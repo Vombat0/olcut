@@ -31,7 +31,7 @@ interface UploadGuideProps {
 const GUIDE_ITEMS: Array<{ title: string; detail: string }> = [
   {
     title: 'Desteklenen formatlar',
-    detail: 'CSV, TSV, XLSX/XLS — 25 MB’a kadar',
+    detail: 'CSV, TSV, XLSX/XLS — 100 MB’a kadar',
   },
   {
     title: 'Ayraç',
