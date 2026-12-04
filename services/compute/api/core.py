@@ -25,7 +25,7 @@ from analyses.spc.capability import capability_analysis
 from analyses.spc.control_charts import imr_chart, xbar_r_chart, xbar_s_chart, p_chart, np_chart, c_chart, u_chart
 from analyses.spc.quality_dashboard import quality_dashboard
 from analyses.spc.pareto import pareto_analysis
-from analyses.basic import two_sample_t, one_way_anova
+from analyses.basic import two_sample_t, one_way_anova, regression_analysis
 from analyses.msa import gage_rr
 
 
@@ -194,6 +194,12 @@ ANALYSIS_META: Dict[str, Dict[str, Any]] = {
         "requires": ["value_column", "group_column"],
         "optional": ["alpha", "posthoc", "ci_level"],
     },
+    "regression": {
+        "name_tr": "Regresyon Analizi",
+        "description_tr": "Çoklu doğrusal regresyon (OLS): katsayılar, ANOVA, R²/öngörü R² ve artık tanıları",
+        "requires": ["response_column", "predictor_columns"],
+        "optional": [],
+    },
     "gage_rr": {
         "name_tr": "Gage R&R (Çapraz)",
         "description_tr": "Çapraz Gage R&R analizi (ANOVA ve Xbar-R yöntemleri, AIAG MSA 4. Baskı)",
@@ -245,7 +251,7 @@ _CATEGORIES = [
         "quality_dashboard", "pareto",
     ]),
     ("capability", "Süreç Yeterliliği", ["capability"]),
-    ("basic", "Temel İstatistik", ["descriptive", "normality", "two_sample_t", "one_way_anova"]),
+    ("basic", "Temel İstatistik", ["descriptive", "normality", "two_sample_t", "one_way_anova", "regression"]),
     ("msa", "Ölçüm Sistemleri Analizi", ["gage_rr"]),
 ]
 
@@ -627,6 +633,8 @@ TITLE_BY_ID = {
     "u_chart": "U (Birim Başına Hata) Kartı",
     "histogram": "Dağılım Histogramı",
     "qq_plot": "Normal Olasılık Grafiği",
+    "residual_fitted": "Artık vs Uygun Değer",
+    "residual_order": "Artıkların Sıra Diyagramı",
     "trend": "Zaman Trendi",
     "pareto": "Pareto Grafiği",
     "gage_components": "Gage Bileşenleri",
@@ -1053,6 +1061,57 @@ def run_analysis(dataset_id: str, analysis_id: str, params: Dict[str, Any]) -> D
             engine_result = _run_spc_analysis(dataset, analysis_id, params)
         except CoreError:
             raise
+        except ValueError as exc:
+            raise CoreError("ANALYSIS_FAILED", str(exc))
+
+    elif analysis_id == "regression":
+        # Form-dostu girdi: predictor_columns virgülle ayrılmış kolon adları
+        # ("gerilim,sicaklik"). Olmayan kolon → _raw_series CoreError (TR);
+        # motorun ValueError'ları (sabit predikör, yetersiz n, ...) sarılır.
+        response_name = str(params["response_column"])
+        raw_predictors = params["predictor_columns"]
+        if isinstance(raw_predictors, str):
+            predictor_names = [name.strip() for name in raw_predictors.split(",") if name.strip()]
+        elif isinstance(raw_predictors, (list, tuple)):
+            predictor_names = [str(name).strip() for name in raw_predictors if str(name).strip()]
+        else:
+            raise CoreError(
+                "MISSING_PARAM",
+                "'predictor_columns' virgülle ayrılmış kolon adları olmalıdır "
+                "(örn. \"gerilim,sicaklik\").",
+            )
+        if not predictor_names:
+            raise CoreError(
+                "MISSING_PARAM",
+                "'predictor_columns' boş — regresyon için en az bir predikör kolonu gerekir.",
+            )
+        try:
+            y = np.asarray(_raw_series(dataset, response_name), dtype=np.float64).ravel()
+        except CoreError:
+            raise
+        except (TypeError, ValueError):
+            raise CoreError(
+                "ANALYSIS_FAILED",
+                f"'{response_name}' kolonu sayısal değil — regresyon için yanıt "
+                "kolonu sayısal olmalıdır.",
+            ) from None
+        predictor_cols = []
+        for name in predictor_names:
+            try:
+                predictor_cols.append(
+                    np.asarray(_raw_series(dataset, name), dtype=np.float64).ravel()
+                )
+            except CoreError:
+                raise
+            except (TypeError, ValueError):
+                raise CoreError(
+                    "ANALYSIS_FAILED",
+                    f"'{name}' kolonu sayısal değil — regresyon predikörleri "
+                    "sayısal kolonlar olmalıdır.",
+                ) from None
+        x = np.column_stack(predictor_cols)
+        try:
+            engine_result = regression_analysis(y, x, predictor_names)
         except ValueError as exc:
             raise CoreError("ANALYSIS_FAILED", str(exc))
 

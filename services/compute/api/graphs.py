@@ -29,6 +29,8 @@ TITLE_BY_ID = {
     "u_chart": "U (Birim Başına Hata) Kartı",
     "histogram": "Dağılım Histogramı",
     "qq_plot": "Normal Olasılık Grafiği",
+    "residual_fitted": "Artık vs Uygun Değer",
+    "residual_order": "Artıkların Sıra Diyagramı",
     "trend": "Zaman Trendi",
     "pareto": "Pareto Grafiği",
     "gage_components": "Gage Bileşenleri",

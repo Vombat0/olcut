@@ -6,6 +6,7 @@ Dataset'ler HTTP yükleme olmadan doğrudan store'a konur:
 
 import numpy as np
 import pandas as pd
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -38,12 +39,12 @@ def _run(dataset_id: str, analysis_id: str, **params):
 # --------------------------------------------------------------------------- #
 
 
-def test_catalog_four_categories_fifteen_analyses():
+def test_catalog_four_categories_sixteen_analyses():
     r = client.get("/api/analyses/catalog")
     assert r.status_code == 200
     cats = r.json()["categories"]
     assert {c["id"] for c in cats} == {"spc", "capability", "basic", "msa"}
-    assert sum(len(c["analyses"]) for c in cats) == 15
+    assert sum(len(c["analyses"]) for c in cats) == 16
     for cat in cats:
         assert cat["name_tr"]
         for a in cat["analyses"]:
@@ -54,14 +55,25 @@ def test_catalog_four_categories_fifteen_analyses():
     spc_ids = [a["id"] for a in spc_cat["analyses"]]
     assert {"imr_chart", "xbar_r_chart", "xbar_s_chart", "p_chart", "np_chart",
             "c_chart", "u_chart", "quality_dashboard", "pareto"} == set(spc_ids)
-    by_id = {a["id"]: a for a in spc_cat["analyses"]}
-    assert by_id["xbar_s_chart"]["requires"] == ["value_column", "subgroup_size"]
-    assert by_id["p_chart"]["requires"] == ["defectives_column", "sample_sizes_column"]
-    assert by_id["np_chart"]["requires"] == ["defectives_column", "sample_sizes_column"]
-    assert by_id["c_chart"]["requires"] == ["defects_column"]
-    assert by_id["u_chart"]["requires"] == ["defects_column", "sample_sizes_column"]
-    assert by_id["pareto"]["requires"] == ["category_column", "value_column"]
-    assert by_id["pareto"]["name_tr"] == "Pareto Analizi"
+    by_id = {a["id"] for a in spc_cat["analyses"]}
+    assert "xbar_s_chart" in by_id
+    spc_by_id = {a["id"]: a for a in spc_cat["analyses"]}
+    assert spc_by_id["xbar_s_chart"]["requires"] == ["value_column", "subgroup_size"]
+    assert spc_by_id["p_chart"]["requires"] == ["defectives_column", "sample_sizes_column"]
+    assert spc_by_id["np_chart"]["requires"] == ["defectives_column", "sample_sizes_column"]
+    assert spc_by_id["c_chart"]["requires"] == ["defects_column"]
+    assert spc_by_id["u_chart"]["requires"] == ["defects_column", "sample_sizes_column"]
+    assert spc_by_id["pareto"]["requires"] == ["category_column", "value_column"]
+    assert spc_by_id["pareto"]["name_tr"] == "Pareto Analizi"
+
+    # basic kategorisi: regresyon eklendi
+    basic_cat = next(c for c in cats if c["id"] == "basic")
+    basic_by_id = {a["id"]: a for a in basic_cat["analyses"]}
+    assert set(basic_by_id) == {"descriptive", "normality", "two_sample_t",
+                                "one_way_anova", "regression"}
+    assert basic_by_id["regression"]["name_tr"] == "Regresyon Analizi"
+    assert basic_by_id["regression"]["requires"] == ["response_column", "predictor_columns"]
+    assert basic_by_id["regression"]["optional"] == []
 
     # msa kategorisi ve gage_rr analizi doğrula
     msa_cat = next(c for c in cats if c["id"] == "msa")
@@ -161,6 +173,51 @@ def test_descriptive_seven_scalars_plus_n():
         assert isinstance(scalars[key], (int, float))
     assert scalars["n"] == 30
     assert body["graphs"][0]["spec"]["bins"]
+
+
+SAMPLES_DIR = Path(__file__).parent.parent.parent.parent / "samples"
+
+
+def test_regression_run_comma_split_predictors():
+    """regression: virgül-split predikör stringi ile uçtan uca (HTTP yolu)."""
+    df = pd.read_csv(SAMPLES_DIR / "gerilim_dayanim.csv", sep=";")
+    ds = store.put_dataset(from_pandas_df(df, source_name="gerilim_dayanim.csv"))
+    r = _run(ds, "regression",
+             response_column="dayanim", predictor_columns="gerilim,sicaklik")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok"
+    assert body["analysis_id"] == "regression"
+    assert body["decision"] is None
+    assert body["scalars"]["n"]["value"] == 60
+    assert body["scalars"]["r2"]["value"] > 0.9
+
+    katsayilar = next(t for t in body["tables"] if t["id"] == "katsayilar")
+    rows = katsayilar["rows"]
+    assert [row["terim"] for row in rows] == ["Sabit", "gerilim", "sicaklik"]
+    assert rows[1]["p"] < 0.001 and rows[2]["p"] < 0.001
+
+    by_type = {g["type"]: g for g in body["graphs"]}
+    assert by_type["residual_fitted"]["title_tr"] == "Artık vs Uygun Değer"
+    assert by_type["residual_order"]["title_tr"] == "Artıkların Sıra Diyagramı"
+    assert by_type["residual_fitted"]["spec"]["ref_line"] == 0
+
+    assert {c["check"] for c in body["checks"]} == {
+        "reg_normallik", "reg_baguszluk", "reg_esit_varyans",
+        "reg_model_anlami", "reg_coklu_baginti", "reg_veri_hacmi",
+    }
+    assert body["report_card"]["status"] in ("ok", "caution", "risk")
+
+
+def test_regression_unknown_column_returns_400():
+    df = pd.read_csv(SAMPLES_DIR / "gerilim_dayanim.csv", sep=";")
+    ds = store.put_dataset(from_pandas_df(df, source_name="gerilim_dayanim.csv"))
+    r = _run(ds, "regression",
+             response_column="dayanim", predictor_columns="gerilim,olmayan_kolon")
+    assert r.status_code == 400
+    err = r.json()["error"]
+    assert err["code"] == "MISSING_PARAM"
+    assert "olmayan_kolon" in err["message_tr"]
 
 
 # --------------------------------------------------------------------------- #

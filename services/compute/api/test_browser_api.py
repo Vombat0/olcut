@@ -31,16 +31,16 @@ class TestBrowserAPI:
         assert result["status"] == "ok"
         assert result["service"] == "compute"
         assert result["version"] == "0.2.0"
-        assert result["analyses"] == 15
+        assert result["analyses"] == 16
         assert "timestamp" in result
 
-    def test_catalog_fifteen_analyses(self):
-        """catalog → 4 kategori, 15 analiz (nitel kartlar + X̄-S + Pareto eklendi)."""
+    def test_catalog_sixteen_analyses(self):
+        """catalog → 4 kategori, 16 analiz (regresyon eklendi)."""
         result = dispatch("catalog", {})
         cats = result["categories"]
         assert {c["id"] for c in cats} == {"spc", "capability", "basic", "msa"}
         total = sum(len(c["analyses"]) for c in cats)
-        assert total == 15
+        assert total == 16
         for cat in cats:
             assert cat["name_tr"]
             for a in cat["analyses"]:
@@ -49,6 +49,10 @@ class TestBrowserAPI:
         # spc kategorisinde yeni analizler
         spc_ids = {a["id"] for a in next(c for c in cats if c["id"] == "spc")["analyses"]}
         assert {"xbar_s_chart", "p_chart", "np_chart", "c_chart", "u_chart", "pareto"} <= spc_ids
+
+        # basic kategorisinde regresyon
+        basic_ids = {a["id"] for a in next(c for c in cats if c["id"] == "basic")["analyses"]}
+        assert "regression" in basic_ids
 
         # msa kategorisi ve gage_rr analizi doğrula
         msa_cat = next(c for c in cats if c["id"] == "msa")
@@ -422,3 +426,123 @@ class TestDispatchJsonPayloadForms:
     def test_dispatch_json_empty_string_payload(self):
         health = json.loads(dispatch_json("health", ""))
         assert health["status"] == "ok"
+
+
+GERILIM_CSV = SAMPLES_DIR / "gerilim_dayanim.csv"
+
+
+class TestRegression:
+    """Regresyon analizi — browser_api/dispatch_json üzerinden uçtan uca."""
+
+    def _upload(self) -> str:
+        assert GERILIM_CSV.exists(), f"Örnek dosya yok: {GERILIM_CSV}"
+        res = dispatch("upload_dataset", {
+            "filename": "gerilim_dayanim.csv",
+            "content_base64": _read_b64(GERILIM_CSV),
+        })
+        return res["dataset_id"]
+
+    def test_regression_dispatch_json_e2e_comma_split_predictors(self):
+        """Virgülle ayrılmış predikör stringi + JSON-string payload (Pyodide yolu)."""
+        dataset_id = self._upload()
+        payload = json.dumps({
+            "dataset_id": dataset_id,
+            "analysis_id": "regression",
+            "params": {
+                "response_column": "dayanim",
+                "predictor_columns": "gerilim,sicaklik",
+            },
+        })
+        parsed = json.loads(dispatch_json("run_analysis", payload))
+
+        assert parsed["status"] == "ok"
+        assert parsed["analysis_id"] == "regression"
+        assert parsed["run_id"].startswith("run_")
+        assert parsed["scalars"]["n"]["value"] == 60
+        assert parsed["scalars"]["r2"]["value"] > 0.9
+        assert parsed["scalars"]["f_p_value"]["value"] < 0.001
+
+        # Katsayı tablosu: iki predikör de p<0.001, VIF sütunu dolu
+        katsayilar = next(t for t in parsed["tables"] if t["id"] == "katsayilar")
+        rows = katsayilar["rows"]
+        assert [r["terim"] for r in rows] == ["Sabit", "gerilim", "sicaklik"]
+        assert rows[1]["p"] < 0.001 and rows[2]["p"] < 0.001
+        assert all(r["vif"] is not None for r in rows[1:])
+
+        # Grafikler: yeni tipler + başlıklar; mevcut histogram/qq dönüştürülür
+        by_type = {g["type"]: g for g in parsed["graphs"]}
+        assert {"residual_fitted", "residual_order", "histogram", "qq_plot"} <= set(by_type)
+        assert by_type["residual_fitted"]["title_tr"] == "Artık vs Uygun Değer"
+        assert by_type["residual_order"]["title_tr"] == "Artıkların Sıra Diyagramı"
+        assert len(by_type["residual_fitted"]["spec"]["fitted"]) == 60
+        assert len(by_type["residual_order"]["spec"]["points"]) == 60
+        assert by_type["histogram"]["spec"]["bins"]
+        assert len(by_type["qq_plot"]["spec"]["theoretical"]) == 60
+
+        # reg_* kontrolleri + güven kartı dolu
+        check_ids = {c["check"] for c in parsed["checks"]}
+        assert check_ids == {
+            "reg_normallik", "reg_baguszluk", "reg_esit_varyans",
+            "reg_model_anlami", "reg_coklu_baginti", "reg_veri_hacmi",
+        }
+        assert parsed["report_card"]["status"] in ("ok", "caution", "risk")
+        assert parsed["decision"] is None
+
+    def test_regression_predictor_string_with_spaces(self):
+        """Virgül sonrası boşluklar kırpılır: 'gerilim, sicaklik' aynı sonucu verir."""
+        dataset_id = self._upload()
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "regression",
+            "params": {
+                "response_column": "dayanim",
+                "predictor_columns": "gerilim, sicaklik",
+            },
+        })
+        assert res["status"] == "ok"
+        terms = [r["terim"] for r in next(
+            t for t in res["tables"] if t["id"] == "katsayilar")["rows"]]
+        assert terms == ["Sabit", "gerilim", "sicaklik"]
+
+    def test_regression_unknown_predictor_column_tr_error(self):
+        """Olmayan predikör kolonu → CoreError (TR mesaj)."""
+        dataset_id = self._upload()
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "regression",
+            "params": {
+                "response_column": "dayanim",
+                "predictor_columns": "gerilim,yok_boyle_kolon",
+            },
+        })
+        assert "error" in res
+        assert res["code"] == "MISSING_PARAM"
+        assert "yok_boyle_kolon" in res["error"]
+
+    def test_regression_constant_predictor_tr_error(self):
+        """Sabit predikör → ANALYSIS_FAILED (TR mesaj)."""
+        rows = ["a;sabit;y"] + [f"{i};5.0;{2.0 * i + 1.0:.3f}" for i in range(1, 13)]
+        content_b64 = base64.b64encode("\n".join(rows).encode()).decode()
+        upload = dispatch("upload_dataset", {
+            "filename": "sabit_prediktor.csv", "content_base64": content_b64,
+        })
+        res = dispatch("run_analysis", {
+            "dataset_id": upload["dataset_id"],
+            "analysis_id": "regression",
+            "params": {"response_column": "y", "predictor_columns": "a,sabit"},
+        })
+        assert "error" in res
+        assert res["code"] == "ANALYSIS_FAILED"
+        assert "sabit" in res["error"]
+
+    def test_regression_missing_required_params(self):
+        """response_column/predictor_columns eksik → MISSING_PARAM."""
+        dataset_id = self._upload()
+        res = dispatch("run_analysis", {
+            "dataset_id": dataset_id,
+            "analysis_id": "regression",
+            "params": {"response_column": "dayanim"},
+        })
+        assert "error" in res
+        assert res["code"] == "MISSING_PARAM"
+        assert "predictor_columns" in res["error"]
