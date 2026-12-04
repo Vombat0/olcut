@@ -318,6 +318,12 @@ function TableView({ table }: { table: Table }) {
   );
 }
 
+// Analize özel KPI önceliği — scalars'ın ilk 6 kartında anlamlı metrikler
+// görünsün (aksi halde nesne ekleme sırası yönünden ilk 6'sı kullanılırdı).
+const SCALAR_PRIORITY: Record<string, string[]> = {
+  regression: ['r2', 'r2_adj', 's', 'f_statistic', 'durbin_watson', 'max_vif'],
+};
+
 function extractScalarMetrics(result: AnalysisResult): Array<{
   label: string;
   value: string;
@@ -328,7 +334,18 @@ function extractScalarMetrics(result: AnalysisResult): Array<{
   // 1. Önce result.scalars'dan Gage R&R ve diğer analizlerin scalar'larını al (öncelikli)
   // scalars: { key: { value, label_tr, format } }
   if (result.scalars && typeof result.scalars === 'object') {
-    for (const [key, scalar] of Object.entries(result.scalars)) {
+    const priority = SCALAR_PRIORITY[result.analysis_id];
+    const entries = Object.entries(result.scalars);
+    // Öncelik listesindeki anahtarlar başa alınır; kalanlar nesne sırasıyla eklenir.
+    const ordered = priority
+      ? [
+          ...priority.flatMap((key) =>
+            result.scalars[key] ? [[key, result.scalars[key]] as const] : [],
+          ),
+          ...entries.filter(([key]) => !priority.includes(key)),
+        ]
+      : entries;
+    for (const [key, scalar] of ordered) {
       if (scalar && typeof scalar === 'object' && 'value' in scalar) {
         const s = scalar as { value: number; label_tr?: string; format?: string };
         if (typeof s.value === 'number' && Number.isFinite(s.value)) {

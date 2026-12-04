@@ -29,6 +29,14 @@ const LABEL_TR: Record<string, string> = {
   pareto: 'Pareto Analizi',
   capability_analysis: 'Süreç Yeterlilik Analizi',
   quality_dashboard: 'Kalite Panosu',
+  regression: 'Regresyon Analizi',
+  // Regresyon varsayım kontrolleri (reg_*)
+  reg_model_anlami: 'Model Anlamlılığı',
+  reg_normallik: 'Artık Normalliği',
+  reg_baguszluk: 'Gözlem Bağımsızlığı (Durbin-Watson)',
+  reg_esit_varyans: 'Eşit Varyans (Breusch-Pagan)',
+  reg_coklu_baginti: 'Çoklu Bağlantı (VIF)',
+  reg_veri_hacmi: 'Veri Hacmi',
 };
 
 export { LABEL_TR };

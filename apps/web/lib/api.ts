@@ -83,6 +83,9 @@ export interface AnalysisRequest {
     value_field?: 'count' | 'cost';
     pareto_threshold?: number;
     combine_others_threshold?: number;
+    // Regresyon — motor katalog sözleşmesi (predictor_columns virgül ayraçlı)
+    response_column?: string;
+    predictor_columns?: string;
     [key: string]: any;
   };
 }
@@ -226,6 +229,19 @@ export interface GageOperatorRSpec {
   }>;
 }
 
+// Regresyon artık grafikleri — motor sözleşmesi (analyses/basic/regression.py):
+// residual_fitted {fitted:[{x,y}], ref_line}, residual_order {points:[{x,y}],
+// ref_line}. ref_line motor tarafından her zaman 0'dır (sıfır çizgisi).
+export interface ResidualFittedSpec {
+  fitted: Array<{ x: number; y: number }>;
+  ref_line: number;
+}
+
+export interface ResidualOrderSpec {
+  points: Array<{ x: number; y: number }>;
+  ref_line: number;
+}
+
 export interface Graph {
   id: string;
   type:
@@ -236,9 +252,11 @@ export interface Graph {
     | 'gage_components'
     | 'gage_interaction'
     | 'gage_operator_xbar'
-    | 'gage_operator_r';
+    | 'gage_operator_r'
+    | 'residual_fitted'
+    | 'residual_order';
   title_tr: string;
-  spec: GraphSpec | GageComponentsSpec | GageInteractionSpec | GageOperatorXbarSpec | GageOperatorRSpec;
+  spec: GraphSpec | GageComponentsSpec | GageInteractionSpec | GageOperatorXbarSpec | GageOperatorRSpec | ResidualFittedSpec | ResidualOrderSpec;
 }
 
 export interface CheckEvidence {

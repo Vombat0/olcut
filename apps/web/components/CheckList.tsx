@@ -18,6 +18,13 @@ const LABEL_TR: Record<string, string> = {
   independence_note: 'Bağımsızlık',
   expected_frequency: 'Beklenen Frekans',
   duplicate_rows: 'Tekrar Eden Satırlar',
+  // Regresyon varsayım kontrolleri (reg_*)
+  reg_model_anlami: 'Model Anlamlılığı',
+  reg_normallik: 'Artık Normalliği',
+  reg_baguszluk: 'Gözlem Bağımsızlığı (Durbin-Watson)',
+  reg_esit_varyans: 'Eşit Varyans (Breusch-Pagan)',
+  reg_coklu_baginti: 'Çoklu Bağlantı (VIF)',
+  reg_veri_hacmi: 'Veri Hacmi',
 };
 
 export interface CheckListItem {

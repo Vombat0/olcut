@@ -10,6 +10,8 @@ import { BoxPlotChart, type BoxPlotChartProps } from './BoxPlotChart';
 import { GageComponentsChart, type GageComponentsChartProps } from './GageComponentsChart';
 import { GageInteractionChart, type GageInteractionChartProps } from './GageInteractionChart';
 import { GageOperatorXbarChart, GageOperatorRChart, type GageOperatorXbarChartProps, type GageOperatorRChartProps } from './GageOperatorCharts';
+import { ResidualFittedChart, type ResidualFittedChartProps } from './ResidualFittedChart';
+import { ResidualOrderChart, type ResidualOrderChartProps } from './ResidualOrderChart';
 
 export interface ChartGraph {
   id: string;
@@ -211,6 +213,27 @@ function isGageOperatorRSpec(value: unknown): value is GageOperatorRChartProps['
   return isGageOperatorXbarSpec(value); // Same structure
 }
 
+// {x, y} sayısal nokta dizisi — regresyon artık grafiklerinin ortak alanı.
+function isXyPointArray(value: unknown): value is Array<{ x: number; y: number }> {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) => isRecord(item) && typeof item.x === 'number' && typeof item.y === 'number',
+    )
+  );
+}
+
+// Regresyon artık grafikleri — motor sözleşmesi (basic/regression.py):
+// residual_fitted {fitted:[{x,y}], ref_line}, residual_order {points:[{x,y}],
+// ref_line}. ref_line guard'da zorunlu tutulmaz; eksikse render 0'a düşer.
+function isResidualFittedSpec(value: unknown): value is ResidualFittedChartProps['spec'] {
+  return isRecord(value) && isXyPointArray(value.fitted);
+}
+
+function isResidualOrderSpec(value: unknown): value is ResidualOrderChartProps['spec'] {
+  return isRecord(value) && isXyPointArray(value.points);
+}
+
 function InvalidGraph({ message }: { message: string }) {
   return (
     <div className="rounded-lg border border-warning bg-amber-50 p-4 text-sm text-amber-900">
@@ -280,6 +303,18 @@ export function ChartRenderer({ graph }: { graph: ChartGraph }) {
         <GageOperatorRChart spec={graph.spec} title={graph.title_tr} />
       ) : (
         <InvalidGraph message="Gage R&R operatör R kartı verisi geçersiz." />
+      );
+    case 'residual_fitted':
+      return isResidualFittedSpec(graph.spec) ? (
+        <ResidualFittedChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Artık grafiği verisi geçersiz." />
+      );
+    case 'residual_order':
+      return isResidualOrderSpec(graph.spec) ? (
+        <ResidualOrderChart spec={graph.spec} title={graph.title_tr} />
+      ) : (
+        <InvalidGraph message="Artık sıra grafiği verisi geçersiz." />
       );
     default:
       return <InvalidGraph message={`Desteklenmeyen grafik türü: ${graph.type}`} />;

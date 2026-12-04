@@ -40,6 +40,9 @@ interface AnalysisFormState {
   valueField: 'count' | 'cost';
   paretoThreshold: string;
   combineOthersThreshold: string;
+  // Regresyon — yanıt + çoklu yordayıcı seçimi
+  responseColumn: string | null;
+  predictorColumns: string[];
 }
 
 function requiredParams(analysis: AnalysisCatalogItem): string[] {
@@ -116,6 +119,8 @@ export function AnalysisForm({
     valueField: 'count',
     paretoThreshold: '',
     combineOthersThreshold: '',
+    responseColumn: null,
+    predictorColumns: [],
   });
 
   // Değer kolonu: veri setindeki sayısal kolonlardan gelir.
@@ -165,6 +170,11 @@ export function AnalysisForm({
     selectedAnalysisItem?.requires?.includes('defects_column') ?? false;
   const requiresCategoryColumn =
     selectedAnalysisItem?.requires?.includes('category_column') ?? false;
+  // Regresyon — motor katalog sözleşmesi: response_column + predictor_columns
+  const requiresResponseColumn =
+    selectedAnalysisItem?.requires?.includes('response_column') ?? false;
+  const requiresPredictorColumns =
+    selectedAnalysisItem?.requires?.includes('predictor_columns') ?? false;
   const isParetoAnalysis = state.selectedAnalysisId === 'pareto';
 
   const isTwoSampleT = selectedAnalysisItem?.id === 'two_sample_t';
@@ -199,6 +209,10 @@ export function AnalysisForm({
         return !!state.defectsColumn;
       case 'category_column':
         return !!state.categoryColumn;
+      case 'response_column':
+        return !!state.responseColumn;
+      case 'predictor_columns':
+        return state.predictorColumns.length > 0;
       case 'subgroup_size':
         return parseInt(state.subgroupSize, 10) > 0;
       default:
@@ -206,9 +220,15 @@ export function AnalysisForm({
     }
   };
 
+  // Aynı kolon hem yanıt hem yordayıcı seçilemez — istatistiksel olarak
+  // anlamsızdır (kendi kendini tahmin); motor da anlamlı model üretmez.
+  const responseInPredictors =
+    !!state.responseColumn && state.predictorColumns.includes(state.responseColumn);
+
   const canRun =
     !!state.selectedAnalysisId &&
-    (selectedAnalysisItem?.requires ?? []).every(isParamSatisfied);
+    (selectedAnalysisItem?.requires ?? []).every(isParamSatisfied) &&
+    !responseInPredictors;
 
   const handleCategorySelect = useCallback(
     (categoryId: string) => {
@@ -217,6 +237,8 @@ export function AnalysisForm({
         selectedCategoryId: categoryId,
         selectedAnalysisId: null,
         valueColumn: null,
+        responseColumn: null,
+        predictorColumns: [],
       }));
     },
     []
@@ -240,10 +262,21 @@ export function AnalysisForm({
         valueField: 'count',
         paretoThreshold: '',
         combineOthersThreshold: '',
+        responseColumn: null,
+        predictorColumns: [],
       }));
     },
     []
   );
+
+  const handlePredictorToggle = useCallback((columnName: string) => {
+    setState((prev) => ({
+      ...prev,
+      predictorColumns: prev.predictorColumns.includes(columnName)
+        ? prev.predictorColumns.filter((name) => name !== columnName)
+        : [...prev.predictorColumns, columnName],
+    }));
+  }, []);
 
   const handleValueColumnChange = useCallback(
     (value: string) => {
@@ -317,6 +350,14 @@ export function AnalysisForm({
       params.defects_column = state.defectsColumn ?? '';
     }
 
+    // Regresyon — predictor_columns virgül ayraçlı string olarak gider
+    if (requiresResponseColumn) {
+      params.response_column = state.responseColumn ?? '';
+    }
+    if (requiresPredictorColumns) {
+      params.predictor_columns = state.predictorColumns.join(',');
+    }
+
     // Pareto — opsiyonel eşikler boşsa gönderilmez
     if (requiresCategoryColumn) {
       params.category_column = state.categoryColumn ?? '';
@@ -370,6 +411,10 @@ export function AnalysisForm({
     state.valueField,
     state.paretoThreshold,
     state.combineOthersThreshold,
+    requiresResponseColumn,
+    state.responseColumn,
+    requiresPredictorColumns,
+    state.predictorColumns,
     onRun,
   ]);
 
@@ -475,6 +520,88 @@ export function AnalysisForm({
             ) : numericColumns.length === 0 ? (
               <p className="mt-1 text-xs text-slate-500">
                 Uygun sayısal kolon bulunamadı.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Yanıt Değişkeni (Regresyon) */}
+        {requiresResponseColumn ? (
+          <div>
+            <label htmlFor="response-column" className="block text-sm font-medium text-slate-700 mb-2">
+              Yanıt Değişkeni (sayısal)
+            </label>
+            <select
+              id="response-column"
+              value={state.responseColumn ?? ''}
+              onChange={(e) => setState((prev) => ({ ...prev, responseColumn: e.target.value }))}
+              disabled={isRunning}
+              className={`w-full px-3 py-2 rounded-lg border ${
+                !state.responseColumn || isRunning
+                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200'
+                  : 'bg-white text-slate-900 border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500'
+              }`}
+              aria-label="yanıt değişkeni kolonunu seçin"
+            >
+              <option value="">Bir kolon seçin</option>
+              {numericColumns.map((col) => (
+                <option key={col.name} value={col.name}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Tahmin edilecek sayısal sonuç kolonu (bağımlı değişken)
+            </p>
+          </div>
+        ) : null}
+
+        {/* Yordayıcı Değişkenler (Regresyon) — sayısal kolonlardan çoklu seçim */}
+        {requiresPredictorColumns ? (
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-2">
+              Yordayıcı Değişkenler
+            </label>
+            <div
+              className="max-h-40 overflow-y-auto rounded-lg border border-slate-300 bg-white p-2 space-y-0.5"
+              role="group"
+              aria-label="yordayıcı değişkenleri seçin"
+            >
+              {numericColumns.length > 0 ? (
+                numericColumns.map((col) => {
+                  const checked = state.predictorColumns.includes(col.name);
+                  return (
+                    <label
+                      key={col.name}
+                      className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm text-slate-900 hover:bg-slate-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => handlePredictorToggle(col.name)}
+                        disabled={isRunning}
+                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500"
+                        aria-label={`${col.name} yordayıcı değişkenini seç`}
+                      />
+                      <span className="truncate">{col.name}</span>
+                    </label>
+                  );
+                })
+              ) : (
+                <p className="px-2 py-1 text-xs text-slate-500">
+                  Uygun sayısal kolon bulunamadı.
+                </p>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              {state.predictorColumns.length > 0
+                ? `${state.predictorColumns.length} değişken seçildi`
+                : 'En az bir sayısal yordayıcı seçin'}
+            </p>
+            {responseInPredictors ? (
+              <p className="mt-1 text-xs text-amber-600" role="note">
+                Yanıt değişkeni yordayıcılar arasında seçilemez — aynı kolon hem
+                yanıt hem yordayıcı olamaz.
               </p>
             ) : null}
           </div>
